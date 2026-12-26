@@ -29,8 +29,16 @@ function sortByTimestampDesc(items, field) {
   });
 }
 
+const missingIndexCollections = new Set();
+
 async function runUserScopedQuery(collectionName, uid, orderField, maxCount = 100) {
   const colRef = collection(db, collectionName);
+  if (missingIndexCollections.has(collectionName)) {
+    const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
+    const snap = await getDocs(qFallback);
+    const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return sortByTimestampDesc(rows, orderField);
+  }
   try {
     const q = query(colRef, where('uid', '==', uid), orderBy(orderField, 'desc'), limit(maxCount));
     const snap = await getDocs(q);
@@ -38,6 +46,7 @@ async function runUserScopedQuery(collectionName, uid, orderField, maxCount = 10
   } catch (err) {
     // Graceful fallback if composite index hasn't been deployed yet
     if (err?.code === 'failed-precondition') {
+      missingIndexCollections.add(collectionName);
       const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
       const snap = await getDocs(qFallback);
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
