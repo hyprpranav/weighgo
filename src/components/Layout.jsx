@@ -1,35 +1,64 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
-  BookOpen,
   Cable,
   ClipboardList,
   Cloud,
   FileBarChart2,
-  History,
   LayoutDashboard,
   Menu,
   Scale,
   Settings,
-  Stethoscope,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSerial } from '../context/SerialContext';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/serial-manager', label: 'Serial Device Manager', icon: Cable },
-  { to: '/live-monitor', label: 'Live Weight Monitor', icon: Activity },
-  { to: '/tickets', label: 'Ticket Management', icon: ClipboardList },
-  { to: '/history', label: 'Weight History', icon: History },
-  { to: '/reports', label: 'Reports & Export', icon: FileBarChart2 },
-  { to: '/diagnostics', label: 'Device Diagnostics', icon: Stethoscope },
-  { to: '/hardware-guide', label: 'Hardware Guide', icon: BookOpen },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  {
+    to: '/',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    matchPaths: ['/'],
+  },
+  {
+    to: '/serial-manager',
+    label: 'Serial & Monitor',
+    icon: Cable,
+    matchPaths: ['/serial-manager', '/live-monitor', '/diagnostics'],
+  },
+  {
+    to: '/tickets',
+    label: 'Tickets',
+    icon: ClipboardList,
+    matchPaths: ['/tickets'],
+  },
+  {
+    to: '/history',
+    label: 'History & Export',
+    icon: FileBarChart2,
+    matchPaths: ['/history', '/reports'],
+  },
+  {
+    to: '/settings',
+    label: 'Settings & Guide',
+    icon: Settings,
+    matchPaths: ['/settings', '/hardware-guide'],
+  },
 ];
+
+const ROUTE_TITLES = {
+  '/': 'Dashboard',
+  '/serial-manager': 'Serial Device Manager',
+  '/live-monitor': 'Live Weight Monitor',
+  '/diagnostics': 'COM Diagnostics & Logs',
+  '/tickets': 'Ticket Management',
+  '/history': 'Weight History',
+  '/reports': 'Reports & Export',
+  '/settings': 'Settings',
+  '/hardware-guide': 'Hardware & Cable Guide',
+};
 
 export default function Layout({ children }) {
   const location = useLocation();
@@ -44,22 +73,22 @@ export default function Layout({ children }) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const currentNav = NAV_ITEMS.find((item) => item.to === location.pathname) || NAV_ITEMS[0];
+  const pageTitle = ROUTE_TITLES[location.pathname] || 'Dashboard';
 
   useEffect(() => {
-    document.title = `${currentNav.label} | WEIGHGO – Smart Weighbridge System`;
+    document.title = `${pageTitle} | WEIGHGO – Smart Weighbridge System`;
     setMobileMenuOpen(false);
-  }, [currentNav.label, location.pathname]);
+  }, [pageTitle, location.pathname]);
 
   const cloudSyncLabel = !isFirebaseConfigured
-    ? 'Local Recording Only'
+    ? 'Cloud Sync Inactive'
     : user
     ? user.isAnonymous
-      ? 'Firebase Cloud Sync Active'
+      ? 'Firebase Cloud Connected'
       : `Synced (${user.email})`
     : anonBlocked
     ? 'Enable Anonymous Auth in Console'
-    : 'Connecting Cloud Sync...';
+    : 'Connecting Firebase...';
 
   return (
     <div className="min-h-screen bg-[#F3F5F4] text-[#111827] flex flex-col lg:flex-row">
@@ -91,7 +120,7 @@ export default function Layout({ children }) {
         </button>
       </header>
 
-      {/* Sidebar Navigation */}
+      {/* Clean 5-Tab Sidebar Navigation */}
       <aside
         id="primary-navigation"
         className={`${
@@ -109,32 +138,29 @@ export default function Layout({ children }) {
         </div>
 
         <nav aria-label="Primary" className="flex-1 px-3 py-4">
-          <ul className="space-y-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  end={to === '/'}
-                  className={({ isActive }) =>
-                    `flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                      isActive
+          <ul className="space-y-1.5">
+            {NAV_ITEMS.map(({ to, label, icon: Icon, matchPaths }) => {
+              const active = matchPaths.includes(location.pathname);
+              return (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                      active
                         ? 'bg-white text-[#0F3D2E] font-semibold shadow-xs border-l-4 border-emerald-500'
                         : 'text-emerald-50 hover:bg-[#14532D] hover:text-white'
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon
-                        className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#0F3D2E]' : 'text-emerald-200'}`}
-                        aria-hidden="true"
-                      />
-                      <span>{label}</span>
-                    </>
-                  )}
-                </NavLink>
-              </li>
-            ))}
+                    }`}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${active ? 'text-[#0F3D2E]' : 'text-emerald-200'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                  </NavLink>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
@@ -142,7 +168,7 @@ export default function Layout({ children }) {
           <div className="flex items-start gap-2 rounded bg-[#09261D] px-3 py-2.5 text-emerald-100">
             <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
             <div>
-              <div className="font-semibold text-white">Cloud &amp; Local Storage</div>
+              <div className="font-semibold text-white">Firebase Cloud</div>
               <div className="mt-0.5 text-xs text-emerald-200/85">{cloudSyncLabel}</div>
             </div>
           </div>
@@ -158,11 +184,10 @@ export default function Layout({ children }) {
               WEIGHGO
             </span>
             <span className="text-[#D7DEDA]" aria-hidden="true">/</span>
-            <span className="text-sm font-semibold text-[#111827]">{currentNav.label}</span>
+            <span className="text-sm font-semibold text-[#111827]">{pageTitle}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Global Display Unit Switch */}
             <div
               role="group"
               aria-label="Weight Display Unit"
@@ -185,7 +210,6 @@ export default function Layout({ children }) {
               ))}
             </div>
 
-            {/* Active Hardware / Simulation Status Pill */}
             {isSimulationMode ? (
               <span className="inline-flex items-center gap-1.5 rounded border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
                 <AlertTriangle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
@@ -205,7 +229,6 @@ export default function Layout({ children }) {
           </div>
         </div>
 
-        {/* Strict Simulation Mode Warning Banner */}
         {isSimulationMode && (
           <div
             role="status"

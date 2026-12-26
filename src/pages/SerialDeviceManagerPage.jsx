@@ -6,6 +6,7 @@ import {
   Cable,
   CheckCircle2,
   Cpu,
+  Download,
   PlugZap,
   RefreshCw,
   Search,
@@ -426,9 +427,35 @@ export default function SerialDeviceManagerPage() {
                 </div>
               ) : (
                 <div className="mt-3 rounded border border-dashed border-[#D7DEDA] p-4 text-center text-xs text-[#4B5563]">
-                  Start <code>python-bridge/start-bridge.bat</code> on the Windows PC and click <strong>SCAN AVAILABLE PORTS</strong>.
+                  Start the local Windows bridge on the weighbridge PC, then click <strong>SCAN AVAILABLE PORTS</strong>.
                 </div>
               )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#D7DEDA] bg-[#F9FAFB] p-3 text-xs">
+                <div>
+                  <div className="font-semibold text-[#111827]">Download Windows Local Bridge</div>
+                  <div className="text-[#4B5563]">Run locally on the college Windows PC to enumerate COM ports &amp; MAC.</div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://github.com/hyprpranav/weighgo/releases/latest/download/WEIGHGO-Bridge-win64-exe.zip"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded bg-[#0F3D2E] px-3 py-1.5 font-semibold text-white hover:bg-[#14532D]"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    Standalone .exe (.zip)
+                  </a>
+                  <a
+                    href="/downloads/weighgo-bridge-win64.zip"
+                    download="weighgo-bridge-win64.zip"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-3 py-1.5 font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    Python Runner (.zip)
+                  </a>
+                </div>
+              </div>
             </section>
           )}
 

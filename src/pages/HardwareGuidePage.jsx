@@ -90,14 +90,14 @@ export default function HardwareGuidePage() {
         <div className="flex items-center gap-2">
           <Server className="h-5 w-5 text-[#0F3D2E]" aria-hidden="true" />
           <h2 id="guide-bridge-heading" className="text-base font-bold text-[#111827]">
-            Running the Optional Python Local Bridge on Windows
+            Running the Optional Windows Local Bridge (.exe or Python)
           </h2>
         </div>
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-[#374151]">
-          <li>Ensure Python 3.10+ is installed on the college Windows computer connected to the indicator.</li>
-          <li>Open the <code>python-bridge</code> folder and double-click <code>start-bridge.bat</code> (or run <code>pip install -r requirements.txt</code> then <code>python bridge.py</code>).</li>
-          <li>In WEIGHGO <strong>Serial Device Manager</strong>, switch to <strong>Python Local Bridge</strong> and click <strong>SCAN AVAILABLE PORTS</strong>.</li>
-          <li>Inspect raw frames in <strong>Live Weight Monitor</strong> (ASCII &amp; HEX) before configuring the protocol parser.</li>
+          <li>In <strong>Serial &amp; Monitor → Port Connect</strong>, switch to <strong>Python Local Bridge</strong> and download either the <strong>Standalone .exe (.zip)</strong> (no Python needed) or the <strong>Python Runner (.zip)</strong>.</li>
+          <li>Extract the zip on the college Windows computer connected to the indicator and launch <code>WEIGHGO-Bridge.exe</code> (or double-click <code>start-bridge.bat</code>).</li>
+          <li>Click <strong>SCAN AVAILABLE PORTS</strong> in WEIGHGO to enumerate exact <code>COM</code> ports and Windows IP/MAC telemetry.</li>
+          <li>Inspect raw frames in <strong>Live ASCII / HEX &amp; Parser</strong> before saving the indicator protocol.</li>
         </ol>
       </section>
     </div>
