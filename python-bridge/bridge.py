@@ -1,10 +1,10 @@
 """
-WEIGHGO - Local Windows Serial Bridge (PySerial + FastAPI + WebSocket)
+WEIGHGO - Local Windows Serial Bridge (PySerial + FastAPI + WebSocket + Desktop UI)
 
 Runs locally on the Windows computer physically connected to the existing
-industrial weighbridge indicator. Exposes real Windows COM ports, reads live
-serial bytes continuously without modifying indicator settings or killing other
-applications, and forwards ASCII + HEX + Base64 frames over localhost WebSocket.
+industrial weighbridge indicator. Provides a clean Windows desktop app window,
+a local browser status page at http://127.0.0.1:8765/, COM port enumeration,
+and WebSocket streaming to https://weighgo.vercel.app.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import atexit
 import base64
+import io
 import logging
 import os
 import platform
@@ -23,16 +24,23 @@ import sys
 import threading
 import time
 import uuid
+import webbrowser
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
+
+# Guard stdout/stderr when compiled with PyInstaller --windowed (no console)
+if sys.stdout is None:
+    sys.stdout = io.StringIO()
+if sys.stderr is None:
+    sys.stderr = io.StringIO()
 
 import serial
 import serial.tools.list_ports
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 logging.basicConfig(
@@ -40,6 +48,8 @@ logging.basicConfig(
     format="[%(asctime)s] [WEIGHGO-BRIDGE] %(levelname)s: %(message)s",
 )
 logger = logging.getLogger("weighgo.bridge")
+
+WEIGHGO_WEB_URL = "https://weighgo.vercel.app"
 
 PARITY_MAP = {
     "none": serial.PARITY_NONE,
@@ -147,7 +157,13 @@ def get_system_network_info() -> Dict[str, Any]:
     mac_address = ""
     if sys.platform.startswith("win"):
         try:
-            out = subprocess.check_output(["getmac", "/FO", "CSV", "/NH"], text=True, timeout=2)
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            out = subprocess.check_output(
+                ["getmac", "/FO", "CSV", "/NH"],
+                text=True,
+                timeout=2,
+                creationflags=creationflags,
+            )
             for line in out.splitlines():
                 match = re.search(r"([0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5})", line)
                 if match and "N/A" not in line:
@@ -158,7 +174,6 @@ def get_system_network_info() -> Dict[str, Any]:
 
     if not mac_address:
         node = uuid.getnode()
-        # Only report MAC if multicast/locally-administered random fallback bit is NOT set
         if ((node >> 40) & 1) == 0:
             mac_address = ":".join(f"{(node >> ele) & 0xFF:02X}" for ele in range(40, -1, -8))
 
@@ -204,12 +219,20 @@ class SerialBridgeManager:
         self.connected_at: Optional[str] = None
         self.bytes_received: int = 0
         self.last_error: Optional[Dict[str, Any]] = None
+        self.activity_events: List[str] = []
+
+    def add_event(self, text: str) -> None:
+        ts = datetime.now().strftime("%H:%M:%S")
+        with self._lock:
+            self.activity_events.insert(0, f"[{ts}] {text}")
+            self.activity_events = self.activity_events[:25]
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
     def register_ws(self, ws: WebSocket) -> None:
         self._clients.add(ws)
+        self.add_event("Web browser connected to bridge stream")
 
     def unregister_ws(self, ws: WebSocket) -> None:
         self._clients.discard(ws)
@@ -281,6 +304,7 @@ class SerialBridgeManager:
         except Exception as exc:
             info = classify_serial_exception(exc, req.port)
             self.last_error = info
+            self.add_event(f"Connect failed on {req.port}: {info['code']}")
             raise HTTPException(status_code=info["status_code"], detail=info)
 
         matching = [p for p in serial.tools.list_ports.comports() if p.device.upper() == req.port.upper()]
@@ -303,6 +327,7 @@ class SerialBridgeManager:
             )
             self._reader_thread.start()
 
+        self.add_event(f"Connected {req.port} ({req.baudRate} baud)")
         logger.info("Opened %s (%s) at %d baud", req.port, desc, req.baudRate)
         return {
             "connected": True,
@@ -338,6 +363,7 @@ class SerialBridgeManager:
             thread_to_join.join(timeout=1.5)
 
         if prev_port:
+            self.add_event(f"Released serial port {prev_port}")
             logger.info("Released serial port %s", prev_port)
 
         return {"connected": False, "releasedPort": prev_port}
@@ -381,6 +407,7 @@ class SerialBridgeManager:
                     "message": f"Serial device {port_name} disconnected or read failed: {exc}",
                 }
                 self.last_error = err_payload
+                self.add_event(f"Disconnected unexpectedly: {port_name}")
                 self._broadcast_sync(err_payload)
                 self.disconnect()
                 break
@@ -395,6 +422,7 @@ class SerialBridgeManager:
                 "connectedAt": self.connected_at,
                 "bytesReceived": self.bytes_received,
                 "lastError": self.last_error,
+                "events": list(self.activity_events),
             }
 
 
@@ -405,13 +433,14 @@ atexit.register(manager.disconnect)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     manager.set_event_loop(asyncio.get_running_loop())
+    manager.add_event("WEIGHGO Local Serial Bridge started")
     yield
     manager.disconnect()
 
 
 app = FastAPI(
     title="WEIGHGO Python Local Serial Bridge",
-    version="1.0.0",
+    version="1.1.0",
     description="Localhost PySerial + WebSocket bridge for WEIGHGO Smart Weighbridge System.",
     lifespan=lifespan,
 )
@@ -432,6 +461,73 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.get("/", response_class=HTMLResponse)
+def get_local_ui() -> HTMLResponse:
+    sys_info = get_system_network_info()
+    ports = manager.list_ports()
+    st = manager.status()
+    port_rows = "".join(
+        f"<tr><td><strong>{p['port']}</strong></td><td>{p['description']}</td><td>{p['vid'] or 'N/A'} / {p['pid'] or 'N/A'}</td><td>{p['status']}</td></tr>"
+        for p in ports
+    ) or "<tr><td colspan='4'>No COM ports detected on this PC.</td></tr>"
+
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WEIGHGO Local Serial Bridge</title>
+  <style>
+    body {{ font-family: 'Segoe UI', system-ui, sans-serif; background: #f3f5f4; color: #111827; margin: 0; padding: 24px; }}
+    .wrap {{ max-width: 820px; margin: 0 auto; }}
+    .header {{ background: #0f3d2e; color: #fff; padding: 20px 24px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }}
+    .header h1 {{ margin: 0; font-size: 20px; }}
+    .header p {{ margin: 4px 0 0; font-size: 13px; color: #d1fae5; }}
+    .btn {{ background: #fff; color: #0f3d2e; padding: 10px 16px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 13px; }}
+    .card {{ background: #fff; border: 1px solid #d7deda; border-radius: 8px; padding: 18px 20px; margin-top: 16px; }}
+    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }}
+    .label {{ font-size: 11px; text-transform: uppercase; color: #4b5563; font-weight: 700; }}
+    .val {{ font-family: Consolas, monospace; font-size: 14px; font-weight: 700; margin-top: 4px; color: #0f3d2e; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }}
+    th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }}
+    th {{ background: #f9fafb; color: #374151; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>WEIGHGO – Local Windows Serial Bridge</h1>
+        <p>Bridge Service Active on http://127.0.0.1:8765</p>
+      </div>
+      <a class="btn" href="{WEIGHGO_WEB_URL}/serial-manager" target="_blank" rel="noreferrer">Open WEIGHGO Web Dashboard</a>
+    </div>
+    <div class="card">
+      <div class="grid">
+        <div><div class="label">Connection</div><div class="val">{st['port'] if st['connected'] else 'Waiting for Web App'}</div></div>
+        <div><div class="label">Bytes Streamed</div><div class="val">{st['bytesReceived']} B</div></div>
+        <div><div class="label">Windows Host</div><div class="val">{sys_info['hostname']}</div></div>
+        <div><div class="label">Local IP / MAC</div><div class="val">{sys_info['primaryLocalIp'] or 'N/A'} / {sys_info['macAddress']}</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <strong>Detected Windows COM Ports ({len(ports)})</strong>
+      <table>
+        <thead><tr><th>Port</th><th>Device</th><th>VID / PID</th><th>Status</th></tr></thead>
+        <tbody>{port_rows}</tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
+@app.get("/favicon.ico")
+def get_favicon() -> Response:
+    return Response(status_code=204)
 
 
 @app.get("/api/health")
@@ -500,7 +596,6 @@ async def websocket_serial(websocket: WebSocket) -> None:
     try:
         await websocket.send_json({"type": "status", **manager.status()})
         while True:
-            # Keep socket alive and respond to optional ping frames
             msg = await websocket.receive_text()
             if msg == "ping":
                 await websocket.send_json({"type": "pong", "ts": int(time.time() * 1000)})
@@ -510,23 +605,211 @@ async def websocket_serial(websocket: WebSocket) -> None:
         manager.unregister_ws(websocket)
 
 
+def launch_desktop_ui(host: str, port: int, server: uvicorn.Server) -> None:
+    import tkinter as tk
+    from tkinter import ttk
+
+    root = tk.Tk()
+    root.title("WEIGHGO – Local Windows Serial Bridge")
+    root.geometry("680x500")
+    root.minsize(600, 440)
+    root.configure(bg="#F3F5F4")
+
+    # Header
+    header = tk.Frame(root, bg="#0F3D2E", padx=18, pady=14)
+    header.pack(fill="x")
+    tk.Label(
+        header,
+        text="WEIGHGO – Smart Weighbridge Bridge",
+        font=("Segoe UI", 14, "bold"),
+        bg="#0F3D2E",
+        fg="#FFFFFF",
+    ).pack(anchor="w")
+    tk.Label(
+        header,
+        text=f"Local Serial Service Active at http://{host}:{port}",
+        font=("Segoe UI", 9),
+        bg="#0F3D2E",
+        fg="#D1FAE5",
+    ).pack(anchor="w", pady=(2, 0))
+
+    body = tk.Frame(root, bg="#F3F5F4", padx=16, pady=12)
+    body.pack(fill="both", expand=True)
+
+    # System & Active Connection Summary Card
+    sys_info = get_system_network_info()
+    info_card = tk.Frame(body, bg="#FFFFFF", bd=1, relief="solid", padx=12, pady=10)
+    info_card.pack(fill="x", pady=(0, 10))
+
+    conn_var = tk.StringVar(value="Waiting for WEIGHGO Web App connection...")
+    bytes_var = tk.StringVar(value="0 bytes")
+
+    tk.Label(
+        info_card,
+        text=f"Host: {sys_info['hostname']}   |   Local IP: {sys_info['primaryLocalIp'] or 'N/A'}   |   MAC: {sys_info['macAddress']}",
+        font=("Consolas", 9),
+        bg="#FFFFFF",
+        fg="#374151",
+    ).pack(anchor="w")
+
+    status_row = tk.Frame(info_card, bg="#FFFFFF", pady=4)
+    status_row.pack(fill="x")
+    tk.Label(status_row, textvariable=conn_var, font=("Segoe UI", 10, "bold"), bg="#FFFFFF", fg="#0F3D2E").pack(side="left")
+    tk.Label(status_row, textvariable=bytes_var, font=("Consolas", 10, "bold"), bg="#FFFFFF", fg="#111827").pack(side="right")
+
+    # COM Ports Card
+    ports_card = tk.Frame(body, bg="#FFFFFF", bd=1, relief="solid", padx=12, pady=10)
+    ports_card.pack(fill="both", expand=True, pady=(0, 10))
+    tk.Label(ports_card, text="Detected Windows COM Ports", font=("Segoe UI", 10, "bold"), bg="#FFFFFF", fg="#111827").pack(anchor="w", pady=(0, 6))
+
+    cols = ("Port", "Device", "VID/PID", "Status")
+    tree = ttk.Treeview(ports_card, columns=cols, show="headings", height=6)
+    tree.heading("Port", text="Port")
+    tree.heading("Device", text="Device Description")
+    tree.heading("VID/PID", text="VID / PID")
+    tree.heading("Status", text="Status")
+    tree.column("Port", width=75, anchor="w")
+    tree.column("Device", width=290, anchor="w")
+    tree.column("VID/PID", width=110, anchor="w")
+    tree.column("Status", width=130, anchor="w")
+    tree.pack(fill="both", expand=True)
+
+    # Recent Events
+    log_var = tk.StringVar(value="Ready.")
+    tk.Label(body, textvariable=log_var, font=("Consolas", 8), bg="#F3F5F4", fg="#4B5563", anchor="w").pack(fill="x", pady=(0, 8))
+
+    # Action Buttons
+    btn_row = tk.Frame(body, bg="#F3F5F4")
+    btn_row.pack(fill="x")
+
+    def refresh_ui_state() -> None:
+        st = manager.status()
+        if st["connected"]:
+            conn_var.set(f"Connected: {st['port']} ({st['description']})")
+        else:
+            conn_var.set("Bridge Ready — Waiting for WEIGHGO Web App")
+        bytes_var.set(f"{st['bytesReceived']:,} B")
+
+        if st.get("events"):
+            log_var.set(f"Latest: {st['events'][0]}")
+
+        for row in tree.get_children():
+            tree.delete(row)
+        ports = manager.list_ports()
+        if not ports:
+            tree.insert("", "end", values=("--", "No COM ports detected on Windows", "--", "Check Cable"))
+        else:
+            for p in ports:
+                vidpid = f"{p['vid']}/{p['pid']}" if p["vid"] else "Built-in"
+                tree.insert("", "end", values=(p["port"], p["description"], vidpid, p["status"]))
+
+    def poll_loop() -> None:
+        refresh_ui_state()
+        root.after(2000, poll_loop)
+
+    def open_web_app() -> None:
+        webbrowser.open(f"{WEIGHGO_WEB_URL}/serial-manager")
+
+    def open_local_status() -> None:
+        webbrowser.open(f"http://{host}:{port}/")
+
+    def quit_app() -> None:
+        manager.disconnect()
+        server.should_exit = True
+        root.destroy()
+
+    tk.Button(
+        btn_row,
+        text="Open WEIGHGO Web Dashboard",
+        command=open_web_app,
+        bg="#0F3D2E",
+        fg="#FFFFFF",
+        font=("Segoe UI", 9, "bold"),
+        padx=14,
+        pady=7,
+        relief="flat",
+        cursor="hand2",
+    ).pack(side="left", padx=(0, 8))
+
+    tk.Button(
+        btn_row,
+        text="Refresh COM Ports",
+        command=refresh_ui_state,
+        bg="#FFFFFF",
+        fg="#0F3D2E",
+        font=("Segoe UI", 9, "bold"),
+        padx=12,
+        pady=7,
+        relief="solid",
+        bd=1,
+        cursor="hand2",
+    ).pack(side="left", padx=(0, 8))
+
+    tk.Button(
+        btn_row,
+        text="Local Status Page",
+        command=open_local_status,
+        bg="#FFFFFF",
+        fg="#374151",
+        font=("Segoe UI", 9),
+        padx=10,
+        pady=7,
+        relief="solid",
+        bd=1,
+        cursor="hand2",
+    ).pack(side="left")
+
+    tk.Button(
+        btn_row,
+        text="Exit & Release Port",
+        command=quit_app,
+        bg="#B91C1C",
+        fg="#FFFFFF",
+        font=("Segoe UI", 9, "bold"),
+        padx=12,
+        pady=7,
+        relief="flat",
+        cursor="hand2",
+    ).pack(side="right")
+
+    root.protocol("WM_DELETE_WINDOW", quit_app)
+    poll_loop()
+    root.mainloop()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run WEIGHGO Local Python Serial Bridge")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     parser.add_argument("--ssl-certfile", default=None, help="Optional SSL cert for wss://")
     parser.add_argument("--ssl-keyfile", default=None, help="Optional SSL key for wss://")
+    parser.add_argument("--no-gui", action="store_true", help="Run headless without Tkinter desktop window")
     args = parser.parse_args()
 
     logger.info("Starting WEIGHGO Bridge on %s:%d", args.host, args.port)
-    uvicorn.run(
+    config = uvicorn.Config(
         app,
         host=args.host,
         port=args.port,
         ssl_certfile=args.ssl_certfile,
         ssl_keyfile=args.ssl_keyfile,
+        log_config=None,
         log_level="info",
     )
+    server = uvicorn.Server(config)
+
+    if args.no_gui:
+        server.run()
+        return
+
+    server_thread = threading.Thread(target=server.run, name="weighgo-uvicorn", daemon=True)
+    server_thread.start()
+
+    try:
+        launch_desktop_ui(args.host, args.port, server)
+    except Exception as exc:
+        logger.warning("GUI unavailable (%s); continuing headless on http://%s:%d", exc, args.host, args.port)
+        server_thread.join()
 
 
 if __name__ == "__main__":
