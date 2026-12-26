@@ -76,7 +76,7 @@ export default function Layout({ children }) {
           <Scale className="h-6 w-6 text-emerald-200" aria-hidden="true" />
           <div>
             <span className="block text-base font-bold tracking-wide leading-none">WEIGHGO</span>
-            <span className="block text-[11px] text-emerald-100">Smart Weighbridge System</span>
+            <span className="block text-xs text-emerald-100">Smart Weighbridge System</span>
           </div>
         </div>
         <button
@@ -85,7 +85,7 @@ export default function Layout({ children }) {
           aria-expanded={mobileMenuOpen}
           aria-controls="primary-navigation"
           aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-emerald-700 bg-[#14532D] px-2.5 text-sm font-medium text-white hover:bg-[#166534]"
+          className="inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-emerald-700 bg-[#14532D] px-2.5 text-sm font-medium text-white hover:bg-[#166534]"
         >
           {mobileMenuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
         </button>
@@ -116,7 +116,7 @@ export default function Layout({ children }) {
                   to={to}
                   end={to === '/'}
                   className={({ isActive }) =>
-                    `flex min-h-[42px] items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                    `flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-white text-[#0F3D2E] font-semibold shadow-xs border-l-4 border-emerald-500'
                         : 'text-emerald-50 hover:bg-[#14532D] hover:text-white'
@@ -143,7 +143,7 @@ export default function Layout({ children }) {
             <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
             <div>
               <div className="font-semibold text-white">Cloud &amp; Local Storage</div>
-              <div className="mt-0.5 text-[11px] text-emerald-200/85">{cloudSyncLabel}</div>
+              <div className="mt-0.5 text-xs text-emerald-200/85">{cloudSyncLabel}</div>
             </div>
           </div>
         </div>

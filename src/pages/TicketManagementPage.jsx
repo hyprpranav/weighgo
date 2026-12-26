@@ -224,7 +224,7 @@ export default function TicketManagementPage() {
                 required
                 value={ticketNumber}
                 onChange={(e) => setTicketNumber(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
               />
             </div>
 
@@ -240,7 +240,7 @@ export default function TicketManagementPage() {
                 value={vehicleNumber}
                 onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
                 placeholder="e.g. TN-38-AB-1234"
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm uppercase"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm uppercase"
               />
             </div>
 
@@ -255,7 +255,7 @@ export default function TicketManagementPage() {
                 value={materialType}
                 onChange={(e) => setMaterialType(e.target.value)}
                 placeholder="e.g. Blue Metal / Steel / Grain"
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
 
@@ -268,7 +268,7 @@ export default function TicketManagementPage() {
                 type="text"
                 value={buyer}
                 onChange={(e) => setBuyer(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
 
@@ -281,7 +281,7 @@ export default function TicketManagementPage() {
                 type="text"
                 value={supplier}
                 onChange={(e) => setSupplier(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
 
@@ -295,7 +295,7 @@ export default function TicketManagementPage() {
                 required
                 value={ticketTimestamp}
                 onChange={(e) => setTicketTimestamp(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
 
@@ -308,7 +308,7 @@ export default function TicketManagementPage() {
                 type="text"
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
 
@@ -319,10 +319,10 @@ export default function TicketManagementPage() {
               <input
                 id="t-contact-num"
                 type="tel"
-                autocomplete="tel"
+                autoComplete="tel"
                 value={contactNumber}
                 onChange={(e) => setContactNumber(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -340,7 +340,7 @@ export default function TicketManagementPage() {
                     Gross Weight (KG) <span aria-hidden="true">*</span>
                   </label>
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`rounded px-1.5 py-0.5 text-xs font-bold ${
                       grossSource === 'HARDWARE_LIVE'
                         ? 'bg-emerald-100 text-emerald-900'
                         : 'bg-amber-100 text-amber-900'
@@ -360,13 +360,13 @@ export default function TicketManagementPage() {
                     setGrossInput(e.target.value);
                     setGrossSource('MANUAL_ENTRY');
                   }}
-                  className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm font-bold"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm font-bold"
                 />
                 <button
                   type="button"
                   onClick={captureGrossFromHardware}
                   disabled={!canCaptureLiveHardware}
-                  className="mt-2 inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Scale className="h-3.5 w-3.5" aria-hidden="true" />
                   Capture Live Hardware Gross
@@ -379,7 +379,7 @@ export default function TicketManagementPage() {
                     Tare Weight (KG) <span aria-hidden="true">*</span>
                   </label>
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`rounded px-1.5 py-0.5 text-xs font-bold ${
                       tareSource === 'HARDWARE_LIVE'
                         ? 'bg-emerald-100 text-emerald-900'
                         : 'bg-amber-100 text-amber-900'
@@ -399,13 +399,13 @@ export default function TicketManagementPage() {
                     setTareInput(e.target.value);
                     setTareSource('MANUAL_ENTRY');
                   }}
-                  className="mt-1 block w-full min-h-[42px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm font-bold"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm font-bold"
                 />
                 <button
                   type="button"
                   onClick={captureTareFromHardware}
                   disabled={!canCaptureLiveHardware}
-                  className="mt-2 inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-2.5 py-1 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Scale className="h-3.5 w-3.5" aria-hidden="true" />
                   Capture Live Hardware Tare
@@ -432,7 +432,7 @@ export default function TicketManagementPage() {
             <button
               type="submit"
               disabled={submitting || isSimulationMode || !netCalc.isValid}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[#0F3D2E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#14532D] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#0F3D2E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#14532D] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Confirming Ticket...' : 'Confirm & Save Weighbridge Ticket'}
@@ -574,7 +574,7 @@ export default function TicketManagementPage() {
                   </td>
                   <td data-label="Source">
                     <span
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`rounded px-2 py-0.5 text-xs font-semibold ${
                         t.isHardwareVerified
                           ? 'bg-emerald-100 text-emerald-900'
                           : 'bg-amber-100 text-amber-900'

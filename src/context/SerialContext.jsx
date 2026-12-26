@@ -837,7 +837,7 @@ export function SerialProvider({ children }) {
       if (info?.systemInfo) {
         setSystemTelemetry((prev) => {
           const updated = {
-            ...(prev || {}),
+            ...prev,
             hostname: info.systemInfo.hostname || prev?.hostname || 'WindowsPC',
             localIp: info.systemInfo.primaryLocalIp || prev?.localIp || 'Unavailable',
             macAddress: info.systemInfo.macAddress || prev?.macAddress || 'Unavailable',

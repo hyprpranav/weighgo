@@ -322,7 +322,7 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={exportFullBundleJson}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
             >
               <FileJson className="h-4 w-4" aria-hidden="true" />
               Export Full Audit Bundle (JSON)
@@ -330,7 +330,7 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               Print View
@@ -339,7 +339,7 @@ export default function ReportsPage() {
               type="button"
               onClick={loadTickets}
               disabled={!user || loading}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh Tickets
@@ -358,7 +358,7 @@ export default function ReportsPage() {
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Filter by IP, MAC, COM port, event, vehicle..."
-              className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
+              className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
             />
           </form>
         </search>
@@ -481,7 +481,7 @@ export default function ReportsPage() {
             type="button"
             onClick={() => setActiveTab(tab.id)}
             aria-pressed={activeTab === tab.id}
-            className={`min-h-[38px] rounded-md border px-3.5 py-1.5 text-xs font-semibold ${
+            className={`min-h-9 rounded-md border px-3.5 py-1.5 text-xs font-semibold ${
               activeTab === tab.id
                 ? 'border-[#0F3D2E] bg-[#0F3D2E] text-white'
                 : 'border-[#D7DEDA] bg-white text-[#374151] hover:bg-[#F3F5F4]'

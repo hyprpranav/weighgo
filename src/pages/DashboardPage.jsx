@@ -113,7 +113,7 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/serial-manager"
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
+            className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
           >
             <Cable className="h-4 w-4" aria-hidden="true" />
             {activeConnection ? 'Manage Connection' : 'Connect Weighbridge'}
@@ -122,7 +122,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => disconnectDevice()}
-              className="inline-flex min-h-[40px] items-center rounded-md border border-[#D7DEDA] bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
+              className="inline-flex min-h-10 items-center rounded-md border border-[#D7DEDA] bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
             >
               Disconnect
             </button>
@@ -143,7 +143,7 @@ export default function DashboardPage() {
               {isSimulationMode ? 'Sample Weight (Simulation)' : 'Live Scale Reading'}
             </span>
             {isSimulationMode && (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+              <span className="inline-flex items-center gap-1 rounded bg-amber-200 px-2 py-0.5 text-xs font-bold text-amber-950">
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 SIMULATION
               </span>

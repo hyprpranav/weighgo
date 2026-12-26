@@ -130,7 +130,7 @@ export default function SerialDeviceManagerPage() {
                 type="button"
                 onClick={handleConnect}
                 disabled={isConnecting}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
               >
                 <PlugZap className="h-4 w-4" aria-hidden="true" />
                 {isConnecting ? 'CONNECTING...' : 'CONNECT WEIGHBRIDGE'}
@@ -139,7 +139,7 @@ export default function SerialDeviceManagerPage() {
               <button
                 type="button"
                 onClick={() => disconnectDevice()}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800"
+                className="inline-flex min-h-10 items-center gap-2 rounded-md bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800"
               >
                 <Unplug className="h-4 w-4" aria-hidden="true" />
                 DISCONNECT DEVICE
@@ -149,7 +149,7 @@ export default function SerialDeviceManagerPage() {
             <button
               type="button"
               onClick={handleScanPorts}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               SCAN AVAILABLE PORTS
@@ -158,7 +158,7 @@ export default function SerialDeviceManagerPage() {
             <button
               type="button"
               onClick={handleScanPorts}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB]"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               REFRESH PORT LIST
@@ -173,7 +173,7 @@ export default function SerialDeviceManagerPage() {
               type="button"
               onClick={() => setTransportMode('WEB_SERIAL')}
               aria-pressed={transportMode === 'WEB_SERIAL'}
-              className={`inline-flex min-h-[36px] items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-semibold ${
                 transportMode === 'WEB_SERIAL'
                   ? 'border-[#0F3D2E] bg-[#0F3D2E] text-white'
                   : 'border-[#D7DEDA] bg-white text-[#374151] hover:bg-[#F3F5F4]'
@@ -186,7 +186,7 @@ export default function SerialDeviceManagerPage() {
               type="button"
               onClick={() => setTransportMode('PYTHON_BRIDGE')}
               aria-pressed={transportMode === 'PYTHON_BRIDGE'}
-              className={`inline-flex min-h-[36px] items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-semibold ${
                 transportMode === 'PYTHON_BRIDGE'
                   ? 'border-[#0F3D2E] bg-[#0F3D2E] text-white'
                   : 'border-[#D7DEDA] bg-white text-[#374151] hover:bg-[#F3F5F4]'
@@ -295,7 +295,7 @@ export default function SerialDeviceManagerPage() {
                   type="button"
                   onClick={requestWebSerialPort}
                   disabled={!webSerialSupported || !isSecureContextReady}
-                  className="inline-flex min-h-[38px] items-center gap-2 rounded-md bg-[#0F3D2E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
+                  className="inline-flex min-h-9 items-center gap-2 rounded-md bg-[#0F3D2E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
                 >
                   <Usb className="h-4 w-4" aria-hidden="true" />
                   Authorize / Select Port
@@ -369,7 +369,7 @@ export default function SerialDeviceManagerPage() {
                 <button
                   type="button"
                   onClick={scanComPorts}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded border border-[#0F3D2E] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Refresh COM
@@ -438,7 +438,7 @@ export default function SerialDeviceManagerPage() {
               <h2 id="serial-params-heading" className="text-base font-bold text-[#111827]">
                 Serial Configuration
               </h2>
-              <span className="rounded bg-[#F3F5F4] px-2 py-0.5 text-[11px] font-semibold text-[#4B5563]">
+              <span className="rounded bg-[#F3F5F4] px-2 py-0.5 text-xs font-semibold text-[#4B5563]">
                 9600 / 8N1 (Test Default)
               </span>
             </div>
@@ -455,7 +455,7 @@ export default function SerialDeviceManagerPage() {
                     value={localConfig.portName}
                     onChange={(e) => setLocalConfig({ ...localConfig, portName: e.target.value.toUpperCase() })}
                     placeholder="COM3"
-                    className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 font-mono text-sm"
+                    className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 font-mono text-sm"
                   />
                 </div>
               )}
@@ -468,7 +468,7 @@ export default function SerialDeviceManagerPage() {
                   id="cfg-baud"
                   value={localConfig.baudRate}
                   onChange={(e) => setLocalConfig({ ...localConfig, baudRate: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
+                  className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
                 >
                   {BAUD_RATES.map((b) => (
                     <option key={b} value={b}>
@@ -486,7 +486,7 @@ export default function SerialDeviceManagerPage() {
                   id="cfg-databits"
                   value={localConfig.dataBits}
                   onChange={(e) => setLocalConfig({ ...localConfig, dataBits: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
+                  className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
                 >
                   <option value={8}>8</option>
                   <option value={7}>7</option>
@@ -501,7 +501,7 @@ export default function SerialDeviceManagerPage() {
                   id="cfg-parity"
                   value={localConfig.parity}
                   onChange={(e) => setLocalConfig({ ...localConfig, parity: e.target.value })}
-                  className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
+                  className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
                 >
                   <option value="none">None</option>
                   <option value="even">Even</option>
@@ -517,7 +517,7 @@ export default function SerialDeviceManagerPage() {
                   id="cfg-stopbits"
                   value={localConfig.stopBits}
                   onChange={(e) => setLocalConfig({ ...localConfig, stopBits: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
+                  className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
                 >
                   <option value={1}>1</option>
                   <option value={2}>2</option>
@@ -532,7 +532,7 @@ export default function SerialDeviceManagerPage() {
                   id="cfg-flow"
                   value={localConfig.flowControl}
                   onChange={(e) => setLocalConfig({ ...localConfig, flowControl: e.target.value })}
-                  className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
+                  className="mt-1 block w-full min-h-9 rounded-md border border-[#D7DEDA] bg-white px-2.5 py-1.5 text-sm"
                 >
                   <option value="none">None</option>
                   <option value="hardware">Hardware</option>
@@ -542,7 +542,7 @@ export default function SerialDeviceManagerPage() {
               <div className="flex items-center gap-3 sm:col-span-3">
                 <button
                   type="submit"
-                  className="min-h-[38px] rounded-md border border-[#0F3D2E] bg-[#F2F8F5] px-4 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#E6F2EC]"
+                  className="min-h-9 rounded-md border border-[#0F3D2E] bg-[#F2F8F5] px-4 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#E6F2EC]"
                 >
                   Save Settings
                 </button>
@@ -594,14 +594,14 @@ export default function SerialDeviceManagerPage() {
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Link
                 to="/live-monitor"
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-md bg-[#0F3D2E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#14532D]"
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-[#0F3D2E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#14532D]"
               >
                 <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                 Live Monitor
               </Link>
               <Link
                 to="/reports"
-                className="inline-flex min-h-[38px] items-center justify-center rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
+                className="inline-flex min-h-9 items-center justify-center rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
               >
                 Export Logs
               </Link>

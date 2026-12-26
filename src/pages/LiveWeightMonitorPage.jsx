@@ -174,7 +174,7 @@ export default function LiveWeightMonitorPage() {
                   ? 'Simulated readings cannot be saved to Firestore'
                   : 'Save discrete decoded hardware reading to Firestore'
               }
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
               {savingReading ? 'Saving...' : 'Save Confirmed Reading'}
@@ -184,7 +184,7 @@ export default function LiveWeightMonitorPage() {
               type="button"
               onClick={handleDownloadCapture}
               disabled={rawPackets.length === 0}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Export Capture
@@ -193,7 +193,7 @@ export default function LiveWeightMonitorPage() {
             <button
               type="button"
               onClick={toggleFreezeInspection}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
             >
               {pausedView ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
               {pausedView ? 'Resume Stream' : 'Freeze Inspection'}
@@ -202,7 +202,7 @@ export default function LiveWeightMonitorPage() {
             <button
               type="button"
               onClick={clearRawLogs}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4]"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               Clear Buffer
@@ -298,7 +298,7 @@ export default function LiveWeightMonitorPage() {
                 type="button"
                 onClick={() => setDisplayMode(m.id)}
                 aria-pressed={displayMode === m.id}
-                className={`min-h-[38px] rounded-md border px-3.5 py-1.5 text-xs font-semibold ${
+                className={`min-h-9 rounded-md border px-3.5 py-1.5 text-xs font-semibold ${
                   displayMode === m.id
                     ? 'border-[#0F3D2E] bg-[#0F3D2E] text-white'
                     : 'border-[#D7DEDA] bg-white text-[#374151] hover:bg-[#F3F5F4]'
@@ -351,7 +351,7 @@ export default function LiveWeightMonitorPage() {
                       <span className="min-w-0 flex-1 break-all text-white">
                         {(showControlMarkers ? pkt.asciiAnnotated : pkt.ascii) || '<non-printable bytes>'}
                       </span>
-                      <span className="shrink-0 text-[11px] text-emerald-300/70">{pkt.byteLength}B</span>
+                      <span className="shrink-0 text-xs text-emerald-300/70">{pkt.byteLength}B</span>
                     </button>
                   ))
                 )}
@@ -387,7 +387,7 @@ export default function LiveWeightMonitorPage() {
                         [{new Date(pkt.timestampMs).toLocaleTimeString('en-IN', { hour12: false })}]
                       </span>
                       <span className="min-w-0 flex-1 break-all text-emerald-300">{pkt.hex}</span>
-                      <span className="shrink-0 text-[11px] text-gray-400">{pkt.byteLength}B</span>
+                      <span className="shrink-0 text-xs text-gray-400">{pkt.byteLength}B</span>
                     </button>
                   ))
                 )}
@@ -440,7 +440,7 @@ export default function LiveWeightMonitorPage() {
                     key={idx}
                     className="flex flex-col items-center rounded border border-[#D7DEDA] bg-white px-1.5 py-1"
                   >
-                    <span className="text-[10px] text-[#4B5563]">{idx}</span>
+                    <span className="text-xs text-[#4B5563]">{idx}</span>
                     <span className="font-bold text-[#111827]">{ch === ' ' ? '␣' : ch}</span>
                   </div>
                 ))}
@@ -462,7 +462,7 @@ export default function LiveWeightMonitorPage() {
                 id="proto-mode"
                 value={draftProto.mode}
                 onChange={(e) => setDraftProto({ ...draftProto, mode: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value="UNCONFIGURED">Unconfigured (Raw Only)</option>
                 <option value="DELIMITER_TOKEN">Delimiter Tokens (CSV / Space)</option>
@@ -479,7 +479,7 @@ export default function LiveWeightMonitorPage() {
                 id="proto-delimiter"
                 value={draftProto.delimiterMode}
                 onChange={(e) => setDraftProto({ ...draftProto, delimiterMode: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value={DELIMITER_MODES.CRLF}>CRLF (\r\n • 0D 0A)</option>
                 <option value={DELIMITER_MODES.CR}>CR (\r • 0D)</option>
@@ -501,7 +501,7 @@ export default function LiveWeightMonitorPage() {
                   value={draftProto.customDelimiterHex}
                   onChange={(e) => setDraftProto({ ...draftProto, customDelimiterHex: e.target.value })}
                   placeholder="e.g. 0D 0A"
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
             )}
@@ -514,7 +514,7 @@ export default function LiveWeightMonitorPage() {
                 id="proto-unit"
                 value={draftProto.defaultUnit}
                 onChange={(e) => setDraftProto({ ...draftProto, defaultUnit: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value="KG">KG</option>
                 <option value="TON">TON</option>
@@ -530,7 +530,7 @@ export default function LiveWeightMonitorPage() {
                 id="proto-divisor"
                 value={draftProto.decimalDivisor}
                 onChange={(e) => setDraftProto({ ...draftProto, decimalDivisor: Number(e.target.value) })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value={1}>1 (Direct Value)</option>
                 <option value={10}>10 (1 implied decimal)</option>
@@ -551,7 +551,7 @@ export default function LiveWeightMonitorPage() {
                   type="text"
                   value={draftProto.delimiterChar}
                   onChange={(e) => setDraftProto({ ...draftProto, delimiterChar: e.target.value })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -563,7 +563,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.weightTokenIndex}
                   onChange={(e) => setDraftProto({ ...draftProto, weightTokenIndex: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -575,7 +575,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.stabilityTokenIndex}
                   onChange={(e) => setDraftProto({ ...draftProto, stabilityTokenIndex: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -587,7 +587,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.unitTokenIndex}
                   onChange={(e) => setDraftProto({ ...draftProto, unitTokenIndex: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
             </div>
@@ -603,7 +603,7 @@ export default function LiveWeightMonitorPage() {
                 type="text"
                 value={draftProto.regexPattern}
                 onChange={(e) => setDraftProto({ ...draftProto, regexPattern: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
               />
             </div>
           )}
@@ -619,7 +619,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.sliceStart}
                   onChange={(e) => setDraftProto({ ...draftProto, sliceStart: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -631,7 +631,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.sliceLength}
                   onChange={(e) => setDraftProto({ ...draftProto, sliceLength: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -643,7 +643,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.signIndex}
                   onChange={(e) => setDraftProto({ ...draftProto, signIndex: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -655,7 +655,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.stabilityStart}
                   onChange={(e) => setDraftProto({ ...draftProto, stabilityStart: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
               <div>
@@ -667,7 +667,7 @@ export default function LiveWeightMonitorPage() {
                   type="number"
                   value={draftProto.stabilityLength}
                   onChange={(e) => setDraftProto({ ...draftProto, stabilityLength: Number(e.target.value) })}
-                  className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
                 />
               </div>
             </div>
@@ -700,7 +700,7 @@ export default function LiveWeightMonitorPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D]"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               Apply &amp; Save Protocol Configuration

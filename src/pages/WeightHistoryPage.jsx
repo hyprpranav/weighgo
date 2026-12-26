@@ -83,7 +83,7 @@ export default function WeightHistoryPage() {
               !activeConnection ||
               latestParsedReading?.status !== 'PARSED'
             }
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
           >
             <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
             Log Current Live Reading
@@ -102,7 +102,7 @@ export default function WeightHistoryPage() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Filter by device ID, COM port, or ASCII frame..."
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
               />
             </div>
             <div>
@@ -113,7 +113,7 @@ export default function WeightHistoryPage() {
                 id="hist-stability"
                 value={stabilityFilter}
                 onChange={(e) => setStabilityFilter(e.target.value)}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">All Stability States</option>
                 <option value="STABLE">STABLE</option>

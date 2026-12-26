@@ -86,7 +86,7 @@ export default function SettingsPage() {
                 id="s-baud"
                 value={formSerial.baudRate}
                 onChange={(e) => setFormSerial({ ...formSerial, baudRate: Number(e.target.value) })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => (
                   <option key={b} value={b}>
@@ -103,7 +103,7 @@ export default function SettingsPage() {
                 id="s-data"
                 value={formSerial.dataBits}
                 onChange={(e) => setFormSerial({ ...formSerial, dataBits: Number(e.target.value) })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value={8}>8</option>
                 <option value={7}>7</option>
@@ -117,7 +117,7 @@ export default function SettingsPage() {
                 id="s-parity"
                 value={formSerial.parity}
                 onChange={(e) => setFormSerial({ ...formSerial, parity: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value="none">None</option>
                 <option value="even">Even</option>
@@ -132,7 +132,7 @@ export default function SettingsPage() {
                 id="s-stop"
                 value={formSerial.stopBits}
                 onChange={(e) => setFormSerial({ ...formSerial, stopBits: Number(e.target.value) })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value={1}>1</option>
                 <option value={2}>2</option>
@@ -146,7 +146,7 @@ export default function SettingsPage() {
                 id="s-flow"
                 value={formSerial.flowControl}
                 onChange={(e) => setFormSerial({ ...formSerial, flowControl: e.target.value })}
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-sm"
               >
                 <option value="none">None</option>
                 <option value="hardware">Hardware (RTS/CTS)</option>
@@ -162,7 +162,7 @@ export default function SettingsPage() {
                 value={formSerial.portName || ''}
                 onChange={(e) => setFormSerial({ ...formSerial, portName: e.target.value.toUpperCase() })}
                 placeholder="COM3"
-                className="mt-1 block w-full min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                className="mt-1 block w-full min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
               />
             </div>
           </div>
@@ -178,7 +178,7 @@ export default function SettingsPage() {
                 type="url"
                 value={formBridgeUrl}
                 onChange={(e) => setFormBridgeUrl(e.target.value)}
-                className="min-w-[260px] flex-1 min-h-[40px] rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
+                className="min-w-64 flex-1 min-h-10 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 font-mono text-sm"
               />
               <button
                 type="button"
@@ -201,7 +201,7 @@ export default function SettingsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
+              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               Save Settings
@@ -225,7 +225,7 @@ export default function SettingsPage() {
             type="button"
             onClick={() => toggleSimulationMode(!isSimulationMode)}
             aria-pressed={isSimulationMode}
-            className={`min-h-[38px] rounded-md px-3.5 py-1.5 text-xs font-bold ${
+            className={`min-h-9 rounded-md px-3.5 py-1.5 text-xs font-bold ${
               isSimulationMode
                 ? 'bg-amber-600 text-white hover:bg-amber-700'
                 : 'border border-amber-600 bg-amber-50 text-amber-950 hover:bg-amber-100'
@@ -250,7 +250,7 @@ export default function SettingsPage() {
                 type="number"
                 value={simWeight}
                 onChange={(e) => setSimWeight(e.target.value)}
-                className="mt-1 block w-full min-h-[38px] rounded border border-amber-300 bg-white px-3 py-1 font-mono text-sm"
+                className="mt-1 block w-full min-h-9 rounded border border-amber-300 bg-white px-3 py-1 font-mono text-sm"
               />
             </div>
             <div>
@@ -261,7 +261,7 @@ export default function SettingsPage() {
                 id="sim-stab"
                 value={simStability}
                 onChange={(e) => setSimStability(e.target.value)}
-                className="mt-1 block w-full min-h-[38px] rounded border border-amber-300 bg-white px-3 py-1 text-sm"
+                className="mt-1 block w-full min-h-9 rounded border border-amber-300 bg-white px-3 py-1 text-sm"
               >
                 <option value="STABLE">STABLE</option>
                 <option value="UNSTABLE">UNSTABLE</option>
@@ -271,7 +271,7 @@ export default function SettingsPage() {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="min-h-[38px] w-full rounded bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900"
+                className="min-h-9 w-full rounded bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900"
               >
                 Update Sample Reading
               </button>

@@ -17,7 +17,7 @@ async function fetchJson(url, options = {}, timeoutMs = 4500) {
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
-        ...(options.headers || {}),
+        ...options.headers,
       },
     });
     const data = await res.json().catch(() => ({}));

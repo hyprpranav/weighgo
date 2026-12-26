@@ -75,7 +75,7 @@ export default function DeviceDiagnosticsPage() {
             <button
               type="button"
               onClick={handleScan}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               Scan Ports
@@ -84,7 +84,7 @@ export default function DeviceDiagnosticsPage() {
               type="button"
               onClick={handleProbeAvailability}
               disabled={!bridgeHealth.reachable || probeBusyState}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               {probeBusyState ? 'Probing...' : 'Probe Port Busy'}
@@ -93,7 +93,7 @@ export default function DeviceDiagnosticsPage() {
               <button
                 type="button"
                 onClick={() => disconnectDevice()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-red-700 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-red-700 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
               >
                 <Unplug className="h-4 w-4" aria-hidden="true" />
                 Disconnect
@@ -101,7 +101,7 @@ export default function DeviceDiagnosticsPage() {
             )}
             <Link
               to="/hardware-guide"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB]"
             >
               <BookOpen className="h-4 w-4" aria-hidden="true" />
               Hardware Guide
@@ -262,7 +262,7 @@ export default function DeviceDiagnosticsPage() {
                     </th>
                     <td data-label="Event">
                       <span
-                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold ${
+                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold ${
                           log.level === 'ERROR'
                             ? 'bg-red-100 text-red-900'
                             : log.level === 'WARN'

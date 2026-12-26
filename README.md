@@ -58,9 +58,9 @@ Follow this exact sequence on the college Windows computer connected to the weig
 npm install
 ```
 
-### 2. Configure Environment Variables
+### 2. Firebase Configuration (Optional Override)
 
-Copy `.env.example` to `.env` and populate your Firebase Web App credentials:
+[src/services/firebase.js](src/services/firebase.js) includes the public Firebase Web SDK configuration for project `weighgo` as default values, so deploying directly to Vercel works without manual environment setup. To point a fork at a different Firebase project, copy `.env.example` to `.env` (or set Vercel Environment Variables) and override:
 
 ```env
 VITE_FIREBASE_API_KEY=your_api_key
