@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
+  signInAnonymously,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
@@ -16,9 +17,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
   const [authError, setAuthError] = useState(firebaseInitError);
-  const [localModeOnly, setLocalModeOnly] = useState(() => {
-    return sessionStorage.getItem('weighgo_local_mode') === 'true';
-  });
+  const [anonBlocked, setAnonBlocked] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -26,14 +25,37 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
+    let attemptedAnon = false;
+
     const unsubscribe = onAuthStateChanged(
       auth,
-      (firebaseUser) => {
-        setUser(firebaseUser);
+      async (firebaseUser) => {
         if (firebaseUser) {
-          setLocalModeOnly(false);
-          sessionStorage.removeItem('weighgo_local_mode');
+          setUser(firebaseUser);
+          setAnonBlocked(false);
+          setAuthLoading(false);
+          return;
         }
+
+        // Automatically sign in anonymously so the dashboard opens directly without a login wall
+        // while still satisfying authenticated Firestore security rules.
+        if (!attemptedAnon) {
+          attemptedAnon = true;
+          try {
+            await signInAnonymously(auth);
+            return;
+          } catch (err) {
+            if (err?.code === 'auth/admin-restricted-operation' || err?.code === 'auth/operation-not-allowed') {
+              setAnonBlocked(true);
+              setAuthError(
+                'Anonymous Auth is disabled in Firebase Console. Enable Anonymous sign-in (or sign in from Settings) to enable automatic cloud sync.'
+              );
+            } else {
+              setAuthError(err?.message || 'Firebase auto-authentication failed.');
+            }
+          }
+        }
+        setUser(null);
         setAuthLoading(false);
       },
       (err) => {
@@ -77,22 +99,10 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    sessionStorage.removeItem('weighgo_local_mode');
-    setLocalModeOnly(false);
     if (auth && user) {
       await signOut(auth);
     }
     setUser(null);
-  };
-
-  const enterLocalHardwareMode = () => {
-    sessionStorage.setItem('weighgo_local_mode', 'true');
-    setLocalModeOnly(true);
-  };
-
-  const exitLocalHardwareMode = () => {
-    sessionStorage.removeItem('weighgo_local_mode');
-    setLocalModeOnly(false);
   };
 
   return (
@@ -101,15 +111,12 @@ export function AuthProvider({ children }) {
         user,
         authLoading,
         authError,
+        anonBlocked,
         isFirebaseConfigured,
-        localModeOnly,
-        isAuthenticatedOrLocal: Boolean(user) || localModeOnly,
         signInWithEmail,
         registerWithEmail,
         signInWithGoogle,
         logout,
-        enterLocalHardwareMode,
-        exitLocalHardwareMode,
       }}
     >
       {children}

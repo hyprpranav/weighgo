@@ -2,14 +2,21 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookmarkPlus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSerial } from '../context/SerialContext';
-import { fetchWeightReadings, saveWeightReading } from '../services/firestoreService';
+import { fetchWeightReadings } from '../services/firestoreService';
 import { formatTimestamp, formatWeight } from '../utils/weightUtils';
 
 export default function WeightHistoryPage() {
   const { user, isFirebaseConfigured } = useAuth();
-  const { activeConnection, latestParsedReading, displayUnit, isSimulationMode } = useSerial();
+  const {
+    activeConnection,
+    latestParsedReading,
+    displayUnit,
+    isSimulationMode,
+    recordedReadings,
+    recordHardwareReading,
+  } = useSerial();
 
-  const [readings, setReadings] = useState([]);
+  const [cloudReadings, setCloudReadings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [stabilityFilter, setStabilityFilter] = useState('ALL');
@@ -21,9 +28,9 @@ export default function WeightHistoryPage() {
     setStatusMsg('');
     try {
       const list = await fetchWeightReadings(user, 150);
-      setReadings(list);
+      setCloudReadings(list);
     } catch (err) {
-      setStatusMsg(`Failed to fetch weight history: ${err.message}`);
+      setStatusMsg(`Cloud history note: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -35,34 +42,54 @@ export default function WeightHistoryPage() {
   }, [user]);
 
   const handleSaveCurrentReading = async () => {
-    if (!user || isSimulationMode || !activeConnection || latestParsedReading?.status !== 'PARSED') {
+    if (isSimulationMode || !activeConnection || latestParsedReading?.status !== 'PARSED') {
       return;
     }
     setStatusMsg('');
     try {
-      const saved = await saveWeightReading(user, {
+      await recordHardwareReading({
         weightKg: latestParsedReading.weightKg,
         rawValue: latestParsedReading.rawNumericValue,
         unit: latestParsedReading.unit,
         stability: latestParsedReading.stability,
         weightType: latestParsedReading.weightType,
-        deviceId: activeConnection.deviceLabel || activeConnection.portName,
+        deviceId: `${activeConnection.portName} (${activeConnection.deviceLabel || 'Serial'})`.slice(0, 120),
+        portName: activeConnection.portName,
         transport: activeConnection.transport,
         protocolName: latestParsedReading.protocolName,
         rawAscii: latestParsedReading.rawAscii,
         rawHex: latestParsedReading.rawHex,
         isSimulation: false,
       });
-      setReadings((prev) => [saved, ...prev]);
-      setStatusMsg('Hardware reading saved to Firestore weight_readings.');
+      setStatusMsg(
+        user
+          ? 'Hardware weight reading recorded locally and synced to Firestore.'
+          : 'Hardware weight reading recorded in local session log.'
+      );
     } catch (err) {
       setStatusMsg(`Save error: ${err.message}`);
     }
   };
 
+  const mergedReadings = useMemo(() => {
+    // Combine local recorded readings + fetched Firestore readings without obvious duplicates
+    const combined = [...recordedReadings];
+    const seenKeys = new Set(
+      recordedReadings.map((r) => `${r.deviceId}|${r.weightKg}|${String(r.recordedAt).slice(0, 19)}`)
+    );
+    for (const c of cloudReadings) {
+      const ts = typeof c.recordedAt?.toDate === 'function' ? c.recordedAt.toDate().toISOString() : String(c.recordedAt || '');
+      const key = `${c.deviceId}|${c.weightKg}|${ts.slice(0, 19)}`;
+      if (!seenKeys.has(key)) {
+        combined.push({ ...c, syncedToCloud: true });
+      }
+    }
+    return combined;
+  }, [recordedReadings, cloudReadings]);
+
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return readings.filter((r) => {
+    return mergedReadings.filter((r) => {
       if (stabilityFilter !== 'ALL' && r.stability !== stabilityFilter) return false;
       if (!q) return true;
       return (
@@ -71,7 +98,7 @@ export default function WeightHistoryPage() {
         String(r.rawAscii || '').toLowerCase().includes(q)
       );
     });
-  }, [readings, searchTerm, stabilityFilter]);
+  }, [mergedReadings, searchTerm, stabilityFilter]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -80,7 +107,7 @@ export default function WeightHistoryPage() {
           <div>
             <h1 className="text-xl font-bold text-[#0F3D2E]">HARDWARE WEIGHT HISTORY</h1>
             <p className="mt-1 text-sm text-[#4B5563]">
-              Saved hardware measurements from Firestore <code>weight_readings</code>. Raw incoming byte streams are NOT stored byte-by-byte; only confirmed or manually captured readings appear here. Simulation readings are never recorded.
+              Captured hardware sensor readings with date, timestamp, port/device, and stability.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -88,7 +115,6 @@ export default function WeightHistoryPage() {
               type="button"
               onClick={handleSaveCurrentReading}
               disabled={
-                !user ||
                 isSimulationMode ||
                 !activeConnection ||
                 latestParsedReading?.status !== 'PARSED'
@@ -105,12 +131,11 @@ export default function WeightHistoryPage() {
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Refresh
+              Sync Cloud History
             </button>
           </div>
         </div>
 
-        {/* Search & Filter Bar */}
         <search className="mt-4 border-t border-[#E5E7EB] pt-4">
           <form onSubmit={(e) => e.preventDefault()} className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">
@@ -157,16 +182,16 @@ export default function WeightHistoryPage() {
           <caption>Recorded Hardware Weight Readings ({filtered.length})</caption>
           <thead>
             <tr>
-              <th scope="col">Timestamp</th>
+              <th scope="col">Date &amp; Time</th>
               <th scope="col">Weight ({displayUnit})</th>
               <th scope="col">Stability</th>
-              <th scope="col">Device ID</th>
+              <th scope="col">Port / Device</th>
               <th scope="col">Transport</th>
               <th scope="col">Raw ASCII Frame</th>
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-[#4B5563]">
                   Loading hardware readings...
@@ -175,9 +200,7 @@ export default function WeightHistoryPage() {
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-[#4B5563]">
-                  {user
-                    ? 'No hardware weight readings stored yet.'
-                    : 'Sign in on the Operator Login page to access cloud weight history.'}
+                  No hardware weight readings recorded yet. Readings from connected ports appear here automatically.
                 </td>
               </tr>
             ) : (
@@ -194,7 +217,7 @@ export default function WeightHistoryPage() {
                       {item.stability}
                     </span>
                   </td>
-                  <td data-label="Device ID" className="text-xs">{item.deviceId}</td>
+                  <td data-label="Port / Device" className="text-xs">{item.deviceId}</td>
                   <td data-label="Transport" className="font-mono text-xs">{item.transport}</td>
                   <td data-label="Raw ASCII Frame" className="font-mono text-xs text-[#4B5563]">
                     {item.rawAscii || '--'}

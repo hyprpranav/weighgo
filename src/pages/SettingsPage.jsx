@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Server, Sliders } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cloud, Server, Sliders } from 'lucide-react';
 import { useSerial } from '../context/SerialContext';
 import { useAuth } from '../context/AuthContext';
 
 export default function SettingsPage() {
-  const { user, isFirebaseConfigured } = useAuth();
+  const { user, isFirebaseConfigured, anonBlocked, signInWithEmail, logout } = useAuth();
   const {
     serialConfig,
     saveSerialConfig,
@@ -24,6 +24,10 @@ export default function SettingsPage() {
   const [simStability, setSimStability] = useState(simulationReading.stability);
   const [notice, setNotice] = useState('');
 
+  const [opEmail, setOpEmail] = useState('');
+  const [opPassword, setOpPassword] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+
   const handleSaveDefaults = (e) => {
     e.preventDefault();
     saveSerialConfig({
@@ -42,12 +46,24 @@ export default function SettingsPage() {
     updateSimulationReading(Number(simWeight) || 0, simStability, 'GROSS');
   };
 
+  const handleOptionalSignIn = async (e) => {
+    e.preventDefault();
+    setAuthNotice('');
+    try {
+      await signInWithEmail(opEmail, opPassword);
+      setAuthNotice('Signed in with operator email.');
+      setOpPassword('');
+    } catch (err) {
+      setAuthNotice(`Sign-in error: ${err.message}`);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="wg-card p-5">
         <h1 className="text-xl font-bold text-[#0F3D2E]">WEIGHGO SYSTEM SETTINGS</h1>
         <p className="mt-1 text-sm text-[#4B5563]">
-          Configure serial port defaults, local Python bridge connection, and isolated Simulation Mode for UI testing.
+          Configure serial port defaults, Python local bridge URL, Simulation Mode, and Firebase cloud connectivity.
         </p>
       </div>
 
@@ -56,7 +72,7 @@ export default function SettingsPage() {
         <div className="flex items-center gap-2">
           <Sliders className="h-5 w-5 text-[#0F3D2E]" aria-hidden="true" />
           <h2 id="settings-serial-heading" className="text-base font-bold text-[#111827]">
-            Serial Communication &amp; Python Bridge Endpoint
+            Serial Defaults &amp; Python Bridge Endpoint
           </h2>
         </div>
 
@@ -154,7 +170,7 @@ export default function SettingsPage() {
           <div className="border-t border-[#E5E7EB] pt-4">
             <label htmlFor="s-bridge-url" className="flex items-center gap-1.5 text-xs font-semibold text-[#374151]">
               <Server className="h-3.5 w-3.5 text-[#0F3D2E]" aria-hidden="true" />
-              Python Local Serial Bridge HTTP URL (WebSocket derives automatically)
+              Python Local Serial Bridge URL
             </label>
             <div className="mt-1 flex flex-wrap gap-2">
               <input
@@ -173,11 +189,11 @@ export default function SettingsPage() {
               </button>
             </div>
             <p className="mt-1 text-xs text-[#4B5563]">
-              Current status:{' '}
+              Status:{' '}
               {bridgeHealth.reachable ? (
                 <span className="font-semibold text-emerald-800">Online</span>
               ) : (
-                <span className="font-semibold text-[#4B5563]">Offline / Not Checked</span>
+                <span className="font-semibold text-[#4B5563]">Offline</span>
               )}
             </p>
           </div>
@@ -185,7 +201,7 @@ export default function SettingsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D]"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#0F3D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               Save Settings
@@ -195,7 +211,7 @@ export default function SettingsPage() {
         </form>
       </section>
 
-      {/* Isolated Simulation Mode Sandbox (Section 13) */}
+      {/* Isolated Simulation Mode Sandbox */}
       <section className="wg-card border-amber-300 p-5" aria-labelledby="sim-mode-heading">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -220,7 +236,7 @@ export default function SettingsPage() {
         </div>
 
         <p className="mt-2 text-xs text-[#4B5563]">
-          Simulation Mode displays sample test readings solely for verifying dashboard layout when away from the weighbridge hardware. Simulated readings are strictly isolated from hardware streams and can NEVER be saved to Firestore or confirmed as weighbridge tickets.
+          Displays sample test weights without touching Firestore or hardware logs.
         </p>
 
         {isSimulationMode && (
@@ -264,23 +280,80 @@ export default function SettingsPage() {
         )}
       </section>
 
-      {/* Firebase Connection Status */}
+      {/* Firebase Connection Status & Optional Operator Link */}
       <section className="wg-card p-5" aria-labelledby="fb-status-heading">
-        <h2 id="fb-status-heading" className="text-base font-bold text-[#111827]">
-          Firebase Cloud Integration Status
-        </h2>
+        <div className="flex items-center gap-2">
+          <Cloud className="h-5 w-5 text-[#0F3D2E]" aria-hidden="true" />
+          <h2 id="fb-status-heading" className="text-base font-bold text-[#111827]">
+            Firebase Cloud Connectivity
+          </h2>
+        </div>
         <dl className="mt-3 divide-y divide-[#E5E7EB] text-xs">
           <div className="flex justify-between py-2">
-            <dt className="text-[#4B5563]">Firebase SDK Env Configured</dt>
-            <dd className="font-semibold text-[#111827]">{isFirebaseConfigured ? 'Yes' : 'No (Set VITE_FIREBASE_*)'}</dd>
+            <dt className="text-[#4B5563]">Firebase Environment Configured</dt>
+            <dd className="font-semibold text-[#111827]">
+              {isFirebaseConfigured ? 'Yes' : 'No (Add VITE_FIREBASE_* keys to .env / Vercel)'}
+            </dd>
           </div>
           <div className="flex justify-between py-2">
-            <dt className="text-[#4B5563]">Operator Session</dt>
+            <dt className="text-[#4B5563]">Session Auth State</dt>
             <dd className="font-semibold text-[#111827]">
-              {user ? `${user.email} (Authenticated)` : 'Local Serial Mode (Cloud sync off)'}
+              {user
+                ? user.isAnonymous
+                  ? `Anonymous Session (${user.uid.slice(0, 8)}...)`
+                  : `${user.email} (${user.uid.slice(0, 8)}...)`
+                : anonBlocked
+                ? 'Enable Anonymous Auth in Firebase Console (or sign in below)'
+                : 'Not Connected'}
             </dd>
           </div>
         </dl>
+
+        {isFirebaseConfigured && (
+          <details className="mt-4 rounded-md border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-[#0F3D2E]">
+              Optional: Sign in with Operator Email / Password
+            </summary>
+            {user && !user.isAnonymous ? (
+              <div className="mt-3 flex items-center justify-between">
+                <span>Signed in as <strong>{user.email}</strong></span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="rounded border border-[#D7DEDA] bg-white px-3 py-1 font-semibold hover:bg-[#F3F5F4]"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleOptionalSignIn} className="mt-3 grid gap-2 sm:grid-cols-3">
+                <input
+                  type="email"
+                  required
+                  value={opEmail}
+                  onChange={(e) => setOpEmail(e.target.value)}
+                  placeholder="operator@college.edu"
+                  className="rounded border border-[#D7DEDA] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="password"
+                  required
+                  value={opPassword}
+                  onChange={(e) => setOpPassword(e.target.value)}
+                  placeholder="Password"
+                  className="rounded border border-[#D7DEDA] bg-white px-2.5 py-1.5"
+                />
+                <button
+                  type="submit"
+                  className="rounded bg-[#0F3D2E] px-3 py-1.5 font-semibold text-white hover:bg-[#14532D]"
+                >
+                  Sign In
+                </button>
+              </form>
+            )}
+            {authNotice && <div className="mt-2 font-medium text-[#0F3D2E]">{authNotice}</div>}
+          </details>
+        )}
       </section>
     </div>
   );

@@ -23,15 +23,15 @@ WEIGHGO is a web-based industrial weighbridge monitoring and communication inter
 
 ## Navigation & Modules
 
-1. **Dashboard (`/`)** — Prominent live weight display (`KG` / `TON`), stability badge (`STABLE` / `UNSTABLE` / `UNKNOWN`), Gross / Tare / Net summary, connection status, and last received timestamp.
-2. **Serial Device Manager (`/serial-manager`)** — Primary hardware hub featuring `CONNECT WEIGHBRIDGE`, `DISCONNECT DEVICE`, `SCAN AVAILABLE PORTS`, `REFRESH PORT LIST`, `CONNECTION STATUS`, `DEVICE INFORMATION`, and configurable serial settings (`9600 / 8-N-1` marked as test defaults only).
+1. **Dashboard (`/`)** — Opens directly to the live weight display (`KG` / `TON`), stability badge (`STABLE` / `UNSTABLE` / `UNKNOWN`), Gross / Tare / Net summary, connection status, and last received timestamp.
+2. **Serial Device Manager (`/serial-manager`)** — Clean hardware hub featuring `CONNECT WEIGHBRIDGE`, `DISCONNECT DEVICE`, `SCAN AVAILABLE PORTS`, `REFRESH PORT LIST`, `CONNECTION STATUS`, `DEVICE INFORMATION`, and serial settings (`9600 / 8-N-1` marked as test defaults only).
 3. **Live Weight Monitor (`/live-monitor`)** — Continuous serial packetizer handling partial chunks, multi-packet chunks, `CR` / `LF` / `CRLF` / `STX-ETX` / custom hex delimiters, **A. ASCII MODE**, **B. HEX MODE**, byte counters, and a modular indicator protocol parser with interactive byte/index ruler.
 4. **Ticket Management (`/tickets`)** — Ticket workflow (`Ticket Number`, `Vehicle Registration`, `Material Type`, `Buyer`, `Supplier`, `Contact Person`, `Contact Number`, `Gross`, `Tare`, `Net = Gross - Tare`, `Date & Time`) differentiating `HARDWARE_LIVE` vs `MANUAL_ENTRY` values, plus printable slips.
-5. **Weight History (`/history`)** — Saved discrete hardware readings (`weight_readings` in Firestore; never logs raw bytes per byte).
-6. **Reports (`/reports`)** — Confirmed ticket totals, CSV export, and printable summaries (excludes simulation data).
-7. **Device Diagnostics (`/diagnostics`)** — Windows COM Port diagnostics table (`Port | Device | Status`), port-busy/permission/driver/timeout handling, VGA-looking connector / RS-232 / RS-485 identification guide, Windows Device Manager checklist, and `device_logs`.
-8. **Settings (`/settings`)** — Serial defaults, Python bridge URL, Simulation Mode sandbox, and Firebase configuration status.
-9. **Login Page (`/login`)** — WEIGHGO operator authentication via Firebase Auth, plus Local Hardware Diagnostics Mode for immediate serial testing on the college Windows computer.
+5. **Weight History (`/history`)** — Saved discrete hardware readings (`weight_readings` in Firestore + local session capture; never logs raw bytes per byte).
+6. **Reports & Export (`/reports`)** — Export Center for Activities & Port Behaviour (`.csv` / `.json`), Sensor Weight Readings (`.csv` / `.json`), Confirmed Tickets (`.csv` / print), and Full Audit Bundle (`.json`) with full dates & timestamps.
+7. **Device Diagnostics (`/diagnostics`)** — Windows COM Port diagnostics table (`Port | Device | Status`), port-busy probing, and recorded activity/port logs.
+8. **Hardware Guide (`/hardware-guide`)** — Reference guide for Web Serial vs COM ports, VGA-looking DE-15/DB-9 connectors, RS-232/RS-485 interfaces, Windows Device Manager checklist, and Python bridge instructions.
+9. **Settings (`/settings`)** — Serial defaults, Python bridge URL, Simulation Mode sandbox, Firebase status, and optional email operator login.
 
 ---
 

@@ -15,7 +15,7 @@ import {
   listWindowsComPorts,
   openBridgeWebSocket,
 } from '../services/pythonBridgeClient';
-import { saveDeviceLog } from '../services/firestoreService';
+import { saveDeviceLog, saveWeightReading } from '../services/firestoreService';
 import { useAuth } from './AuthContext';
 
 const SerialContext = createContext(null);
@@ -26,6 +26,7 @@ const STORAGE_KEYS = {
   bridgeHttpUrl: 'weighgo_bridge_http_v1',
   displayUnit: 'weighgo_display_unit_v1',
   deviceLogs: 'weighgo_device_logs_v1',
+  sensorReadings: 'weighgo_sensor_readings_v1',
 };
 
 function readStorageJson(key, fallback) {
@@ -69,7 +70,7 @@ function isGarbledChunk(bytes) {
 }
 
 export function SerialProvider({ children }) {
-  const { user } = useAuth();
+  const { user, isFirebaseConfigured } = useAuth();
 
   // Mode: 'WEB_SERIAL' | 'PYTHON_BRIDGE'
   const [transportMode, setTransportMode] = useState('WEB_SERIAL');
@@ -102,7 +103,7 @@ export function SerialProvider({ children }) {
 
   // 1. STATE ONE: Detected Windows COM Ports (ONLY from Python Bridge)
   const [detectedComPorts, setDetectedComPorts] = useState([]);
-  const [comScanStatus, setComScanStatus] = useState('IDLE'); // IDLE | SCANNING | DONE | EMPTY | ERROR
+  const [comScanStatus, setComScanStatus] = useState('IDLE');
   const [lastComScanAt, setLastComScanAt] = useState(null);
 
   // 2. STATE TWO: Browser-Authorized Web Serial Ports (ONLY from navigator.serial.getPorts())
@@ -128,9 +129,12 @@ export function SerialProvider({ children }) {
   const [sessionTareKg, setSessionTareKg] = useState(null);
   const [sessionTareSource, setSessionTareSource] = useState(null);
 
-  // Diagnostics Error State & Event Logs
+  // Diagnostics Error State, Activity Logs & Recorded Hardware Sensor Readings
   const [errorState, setErrorState] = useState(null);
   const [deviceLogs, setDeviceLogs] = useState(() => readStorageArray(STORAGE_KEYS.deviceLogs));
+  const [recordedReadings, setRecordedReadings] = useState(() =>
+    readStorageArray(STORAGE_KEYS.sensorReadings)
+  );
 
   // Separate Simulation Mode (NEVER mixed with hardware readings)
   const [isSimulationMode, setIsSimulationMode] = useState(false);
@@ -143,7 +147,7 @@ export function SerialProvider({ children }) {
     timestampIso: new Date().toISOString(),
   });
 
-  // Mutable refs for active streams & latest configs
+  // Mutable refs for active streams, pending cloud sync & throttling
   const webPortRef = useRef(null);
   const webReaderRef = useRef(null);
   const webReadAbortRef = useRef(false);
@@ -152,7 +156,22 @@ export function SerialProvider({ children }) {
     new SerialPacketizer(protocolConfig.delimiterMode, protocolConfig.customDelimiterHex)
   );
   const protocolRef = useRef(protocolConfig);
+  const activeConnRef = useRef(activeConnection);
+  const userRef = useRef(user);
   const garbledStreakRef = useRef(0);
+  const firstRawLoggedRef = useRef(false);
+  const lastAutoSavedRef = useRef({ weightKg: null, stability: null, tsMs: 0 });
+  const pendingCloudLogsRef = useRef([]);
+  const pendingCloudReadingsRef = useRef([]);
+  const sessionLoggedRef = useRef(false);
+
+  useEffect(() => {
+    activeConnRef.current = activeConnection;
+  }, [activeConnection]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   useEffect(() => {
     protocolRef.current = protocolConfig;
@@ -162,89 +181,245 @@ export function SerialProvider({ children }) {
     );
   }, [protocolConfig]);
 
+  const webSerialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
+  const isSecureContextReady = typeof window !== 'undefined' ? window.isSecureContext : false;
+
   const appendDeviceLog = useCallback(
-    async ({ eventType, level = 'INFO', message, deviceId = '', portName = '', transport = 'SYSTEM', errorCode = '' }) => {
+    async ({
+      eventType,
+      level = 'INFO',
+      message,
+      deviceId = 'WEIGHGO_WEB',
+      portName = '',
+      transport = 'SYSTEM',
+      errorCode = '',
+      availablePorts = null,
+    }) => {
       const entry = {
         id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         eventType,
         level,
         message,
-        deviceId,
-        portName,
+        deviceId: deviceId || 'WEIGHGO_WEB',
+        portName: portName || '',
         transport,
-        errorCode,
+        errorCode: errorCode || '',
+        availablePorts: Array.isArray(availablePorts) ? availablePorts : null,
         createdAt: new Date().toISOString(),
+        syncedToCloud: false,
       };
+
       setDeviceLogs((prev) => {
-        const next = [entry, ...prev].slice(0, 200);
+        const next = [entry, ...prev].slice(0, 500);
         try {
           localStorage.setItem(STORAGE_KEYS.deviceLogs, JSON.stringify(next));
         } catch {
-          // Ignore storage quota errors
+          // Ignore quota issues
         }
         return next;
       });
 
-      if (user) {
+      const activeUser = userRef.current;
+      if (activeUser && isFirebaseConfigured) {
         try {
-          await saveDeviceLog(user, entry);
+          await saveDeviceLog(activeUser, entry);
+          setDeviceLogs((prev) =>
+            prev.map((item) => (item.id === entry.id ? { ...item, syncedToCloud: true } : item))
+          );
         } catch {
-          // Non-blocking cloud log failure
+          pendingCloudLogsRef.current.push(entry);
+        }
+      } else {
+        pendingCloudLogsRef.current.push(entry);
+      }
+    },
+    [isFirebaseConfigured]
+  );
+
+  const recordHardwareReading = useCallback(
+    async (readingPayload) => {
+      if (readingPayload.isSimulation) return null;
+
+      const localRecord = {
+        id: `rd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        ...readingPayload,
+        isHardwareVerified: true,
+        recordedAt: new Date().toISOString(),
+        syncedToCloud: false,
+      };
+
+      setRecordedReadings((prev) => {
+        const next = [localRecord, ...prev].slice(0, 500);
+        try {
+          localStorage.setItem(STORAGE_KEYS.sensorReadings, JSON.stringify(next));
+        } catch {
+          // Ignore quota issues
+        }
+        return next;
+      });
+
+      const activeUser = userRef.current;
+      if (activeUser && isFirebaseConfigured) {
+        try {
+          await saveWeightReading(activeUser, localRecord);
+          setRecordedReadings((prev) =>
+            prev.map((r) => (r.id === localRecord.id ? { ...r, syncedToCloud: true } : r))
+          );
+        } catch {
+          pendingCloudReadingsRef.current.push(localRecord);
+        }
+      } else {
+        pendingCloudReadingsRef.current.push(localRecord);
+      }
+
+      return localRecord;
+    },
+    [isFirebaseConfigured]
+  );
+
+  // Flush any queued session logs/readings once Firebase Auth finishes resolving
+  useEffect(() => {
+    if (!user || !isFirebaseConfigured) return;
+
+    const flush = async () => {
+      const logsToFlush = pendingCloudLogsRef.current.splice(0, 25);
+      for (const item of logsToFlush) {
+        try {
+          await saveDeviceLog(user, item);
+          setDeviceLogs((prev) =>
+            prev.map((l) => (l.id === item.id ? { ...l, syncedToCloud: true } : l))
+          );
+        } catch {
+          // Keep local record
+        }
+      }
+
+      const readingsToFlush = pendingCloudReadingsRef.current.splice(0, 25);
+      for (const r of readingsToFlush) {
+        try {
+          await saveWeightReading(user, r);
+          setRecordedReadings((prev) =>
+            prev.map((x) => (x.id === r.id ? { ...x, syncedToCloud: true } : x))
+          );
+        } catch {
+          // Keep local record
+        }
+      }
+    };
+
+    flush();
+  }, [user, isFirebaseConfigured]);
+
+  // Log site session opened automatically on startup
+  useEffect(() => {
+    if (sessionLoggedRef.current) return;
+    sessionLoggedRef.current = true;
+    appendDeviceLog({
+      eventType: 'SITE_OPENED',
+      level: 'INFO',
+      message: `WEIGHGO dashboard opened (Web Serial: ${webSerialSupported ? 'Supported' : 'Unsupported'}, Secure Context: ${isSecureContextReady ? 'HTTPS/Localhost' : 'Insecure'}).`,
+      deviceId: 'WEIGHGO_BROWSER_SESSION',
+      transport: 'SYSTEM',
+    });
+  }, [appendDeviceLog, webSerialSupported, isSecureContextReady]);
+
+  const processIncomingChunk = useCallback(
+    (bytes, timestampMs = Date.now()) => {
+      if (!bytes || bytes.length === 0) return;
+
+      if (isGarbledChunk(bytes)) {
+        garbledStreakRef.current += 1;
+        if (garbledStreakRef.current >= 4) {
+          setBaudMismatchWarning(true);
+        }
+      } else {
+        garbledStreakRef.current = 0;
+        setBaudMismatchWarning(false);
+      }
+
+      setBytesReceived((prev) => prev + bytes.length);
+      const packets = packetizerRef.current.push(bytes, timestampMs);
+      setPendingBufferBytes(packetizerRef.current.getPendingByteCount());
+
+      if (packets.length === 0) return;
+
+      const currentProto = protocolRef.current;
+      const enriched = packets.map((pkt) => ({
+        ...pkt,
+        parsedResult: parseWeightPacket(pkt, currentProto),
+      }));
+
+      setPacketsReceived((prev) => prev + enriched.length);
+      const lastPkt = enriched[enriched.length - 1];
+      setLastPacketAt(lastPkt.timestampIso);
+
+      setRawPackets((prev) => [...enriched.reverse(), ...prev].slice(0, 250));
+      setLatestParsedReading({
+        ...lastPkt.parsedResult,
+        timestampIso: lastPkt.timestampIso,
+        byteLength: lastPkt.byteLength,
+      });
+
+      const conn = activeConnRef.current;
+
+      setActiveConnection((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'RECEIVING_DATA',
+              lastPacketAt: lastPkt.timestampIso,
+            }
+          : prev
+      );
+
+      if (!firstRawLoggedRef.current && conn) {
+        firstRawLoggedRef.current = true;
+        appendDeviceLog({
+          eventType: 'RAW_STREAM_ACTIVE',
+          level: 'INFO',
+          message: `Receiving live serial bytes from ${conn.portName}. Sample ASCII: "${lastPkt.ascii || '(non-ASCII)'}" | HEX: ${lastPkt.hex.slice(0, 60)}`,
+          deviceId: conn.deviceLabel || conn.portName,
+          portName: conn.portName,
+          transport: conn.transport,
+        });
+      }
+
+      // Auto-record discrete parsed hardware weight readings (throttled; never per-byte spam)
+      const parsed = lastPkt.parsedResult;
+      if (conn && parsed.status === 'PARSED' && parsed.weightKg !== null) {
+        const now = Date.now();
+        const prevSaved = lastAutoSavedRef.current;
+        const weightChanged =
+          prevSaved.weightKg === null || Math.abs(parsed.weightKg - prevSaved.weightKg) >= 0.5;
+        const becameStable =
+          parsed.stability === 'STABLE' && prevSaved.stability !== 'STABLE';
+        const cooldownElapsed = now - prevSaved.tsMs >= 2500;
+
+        if ((becameStable || (weightChanged && cooldownElapsed)) && now - prevSaved.tsMs >= 1000) {
+          lastAutoSavedRef.current = {
+            weightKg: parsed.weightKg,
+            stability: parsed.stability,
+            tsMs: now,
+          };
+          recordHardwareReading({
+            weightKg: parsed.weightKg,
+            rawValue: parsed.rawNumericValue,
+            unit: parsed.unit,
+            stability: parsed.stability,
+            weightType: parsed.weightType,
+            deviceId: `${conn.portName} (${conn.deviceLabel || 'Serial Port'})`.slice(0, 120),
+            portName: conn.portName,
+            transport: conn.transport,
+            protocolName: parsed.protocolName,
+            rawAscii: parsed.rawAscii,
+            rawHex: parsed.rawHex,
+            isSimulation: false,
+          });
         }
       }
     },
-    [user]
+    [appendDeviceLog, recordHardwareReading]
   );
-
-  const webSerialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
-  const isSecureContextReady = typeof window !== 'undefined' ? window.isSecureContext : false;
-
-  const processIncomingChunk = useCallback((bytes, timestampMs = Date.now()) => {
-    if (!bytes || bytes.length === 0) return;
-
-    if (isGarbledChunk(bytes)) {
-      garbledStreakRef.current += 1;
-      if (garbledStreakRef.current >= 4) {
-        setBaudMismatchWarning(true);
-      }
-    } else {
-      garbledStreakRef.current = 0;
-      setBaudMismatchWarning(false);
-    }
-
-    setBytesReceived((prev) => prev + bytes.length);
-    const packets = packetizerRef.current.push(bytes, timestampMs);
-    setPendingBufferBytes(packetizerRef.current.getPendingByteCount());
-
-    if (packets.length === 0) return;
-
-    const currentProto = protocolRef.current;
-    const enriched = packets.map((pkt) => ({
-      ...pkt,
-      parsedResult: parseWeightPacket(pkt, currentProto),
-    }));
-
-    setPacketsReceived((prev) => prev + enriched.length);
-    const lastPkt = enriched[enriched.length - 1];
-    setLastPacketAt(lastPkt.timestampIso);
-
-    setRawPackets((prev) => [...enriched.reverse(), ...prev].slice(0, 250));
-    setLatestParsedReading({
-      ...lastPkt.parsedResult,
-      timestampIso: lastPkt.timestampIso,
-      byteLength: lastPkt.byteLength,
-    });
-
-    setActiveConnection((prev) =>
-      prev
-        ? {
-            ...prev,
-            status: 'RECEIVING_DATA',
-            lastPacketAt: lastPkt.timestampIso,
-          }
-        : prev
-    );
-  }, []);
 
   // Re-parse existing buffered packets when protocol config changes
   const updateProtocolConfig = useCallback(
@@ -304,38 +479,51 @@ export function SerialProvider({ children }) {
   }, []);
 
   // Refresh Browser-Authorized Ports (navigator.serial.getPorts)
-  const refreshAuthorizedWebPorts = useCallback(async () => {
-    if (!webSerialSupported) {
-      return [];
-    }
-    try {
-      const ports = await navigator.serial.getPorts();
-      const mapped = ports.map((port, idx) => {
-        const info = port.getInfo ? port.getInfo() : {};
-        const vid =
-          info.usbVendorId !== undefined
-            ? `0x${info.usbVendorId.toString(16).padStart(4, '0').toUpperCase()}`
-            : null;
-        const pid =
-          info.usbProductId !== undefined
-            ? `0x${info.usbProductId.toString(16).padStart(4, '0').toUpperCase()}`
-            : null;
-        return {
-          index: idx,
-          id: `webserial-${vid || 'native'}-${pid || 'port'}-${idx}`,
-          label: vid ? `USB Serial Device (VID ${vid} / PID ${pid})` : `Authorized Serial Device #${idx + 1}`,
-          vendorIdHex: vid,
-          productIdHex: pid,
-          portRef: port,
-        };
-      });
-      setAuthorizedWebPorts(mapped);
-      return mapped;
-    } catch (err) {
-      setErrorState(mapWebSerialError(err));
-      return [];
-    }
-  }, [webSerialSupported]);
+  const refreshAuthorizedWebPorts = useCallback(
+    async ({ logScan = false } = {}) => {
+      if (!webSerialSupported) {
+        return [];
+      }
+      try {
+        const ports = await navigator.serial.getPorts();
+        const mapped = ports.map((port, idx) => {
+          const info = port.getInfo ? port.getInfo() : {};
+          const vid =
+            info.usbVendorId !== undefined
+              ? `0x${info.usbVendorId.toString(16).padStart(4, '0').toUpperCase()}`
+              : null;
+          const pid =
+            info.usbProductId !== undefined
+              ? `0x${info.usbProductId.toString(16).padStart(4, '0').toUpperCase()}`
+              : null;
+          return {
+            index: idx,
+            id: `webserial-${vid || 'native'}-${pid || 'port'}-${idx}`,
+            label: vid ? `USB Serial Device (VID ${vid} / PID ${pid})` : `Authorized Serial Device #${idx + 1}`,
+            vendorIdHex: vid,
+            productIdHex: pid,
+            portRef: port,
+          };
+        });
+        setAuthorizedWebPorts(mapped);
+        if (logScan) {
+          const portNames = mapped.map((m) => m.label);
+          await appendDeviceLog({
+            eventType: 'PORT_SCAN',
+            level: 'INFO',
+            message: `Web Serial authorized ports scanned (${mapped.length}): ${portNames.length ? portNames.join(', ') : 'None authorized yet'}`,
+            transport: 'WEB_SERIAL',
+            availablePorts: portNames,
+          });
+        }
+        return mapped;
+      } catch (err) {
+        setErrorState(mapWebSerialError(err));
+        return [];
+      }
+    },
+    [webSerialSupported, appendDeviceLog]
+  );
 
   // Explicit user gesture to authorize a port via browser picker
   const requestWebSerialPort = useCallback(async () => {
@@ -354,14 +542,16 @@ export function SerialProvider({ children }) {
       const idx = updated.findIndex((p) => p.portRef === chosenPort);
       const selectedIdx = idx >= 0 ? idx : 0;
       setSelectedWebPortIndex(selectedIdx);
+      const portLabels = updated.map((u) => u.label);
       await appendDeviceLog({
-        eventType: 'PORT_SCAN',
+        eventType: 'PORT_AUTHORIZED',
         level: 'INFO',
-        message: 'User authorized a serial device via Web Serial browser picker.',
+        message: `Authorized Web Serial device: ${updated[selectedIdx]?.label || 'Serial Port'}. Authorized ports: [${portLabels.join(', ')}]`,
         deviceId: updated[selectedIdx]?.label || 'Web Serial Device',
         transport: 'WEB_SERIAL',
+        availablePorts: portLabels,
       });
-      return { port: chosenPort, index: selectedIdx, meta: updated[selectedIdx] };
+      return { port: chosenPort, index: selectedIdx, meta: updated[selectedIdx], allAuthorized: updated };
     } catch (err) {
       const mapped = mapWebSerialError(err);
       setErrorState(mapped);
@@ -380,6 +570,8 @@ export function SerialProvider({ children }) {
   const disconnectDevice = useCallback(
     async ({ silent = false } = {}) => {
       webReadAbortRef.current = true;
+      firstRawLoggedRef.current = false;
+      lastAutoSavedRef.current = { weightKg: null, stability: null, tsMs: 0 };
 
       if (webReaderRef.current) {
         try {
@@ -399,7 +591,7 @@ export function SerialProvider({ children }) {
         try {
           await webPortRef.current.close();
         } catch {
-          // Ignore close error if already closed
+          // Ignore close error
         }
         webPortRef.current = null;
       }
@@ -408,20 +600,20 @@ export function SerialProvider({ children }) {
         try {
           bridgeWsRef.current.close();
         } catch {
-          // Ignore WS close error
+          // Ignore
         }
         bridgeWsRef.current = null;
       }
 
-      if (activeConnection?.transport === 'PYTHON_BRIDGE') {
+      if (activeConnRef.current?.transport === 'PYTHON_BRIDGE') {
         try {
           await disconnectBridgePort(bridgeHttpUrl);
         } catch {
-          // Best effort release on bridge
+          // Best effort
         }
       }
 
-      const prevInfo = activeConnection;
+      const prevInfo = activeConnRef.current;
       setActiveConnection(null);
       setPendingBufferBytes(0);
       packetizerRef.current.reset();
@@ -430,14 +622,14 @@ export function SerialProvider({ children }) {
         await appendDeviceLog({
           eventType: 'DISCONNECT',
           level: 'INFO',
-          message: `Disconnected from ${prevInfo.deviceLabel || prevInfo.portName}.`,
-          deviceId: prevInfo.deviceLabel || '',
+          message: `Disconnected from ${prevInfo.portName} (${prevInfo.deviceLabel || 'Serial Device'}).`,
+          deviceId: prevInfo.deviceLabel || prevInfo.portName,
           portName: prevInfo.portName || '',
           transport: prevInfo.transport,
         });
       }
     },
-    [activeConnection, bridgeHttpUrl, appendDeviceLog]
+    [bridgeHttpUrl, appendDeviceLog]
   );
 
   // Connect via Web Serial API
@@ -462,6 +654,8 @@ export function SerialProvider({ children }) {
         await disconnectDevice({ silent: true });
 
         let targetMeta = null;
+        let availableLabels = authorizedWebPorts.map((p) => p.label);
+
         if (explicitPortIndex !== null && authorizedWebPorts[explicitPortIndex]) {
           targetMeta = authorizedWebPorts[explicitPortIndex];
         } else {
@@ -470,6 +664,7 @@ export function SerialProvider({ children }) {
             setIsConnecting(false);
             return false;
           }
+          availableLabels = (picked.allAuthorized || []).map((p) => p.label);
           targetMeta = picked.meta || {
             label: 'Authorized Web Serial Device',
             vendorIdHex: null,
@@ -490,6 +685,8 @@ export function SerialProvider({ children }) {
         await port.open(openOpts);
         webPortRef.current = port;
         webReadAbortRef.current = false;
+        firstRawLoggedRef.current = false;
+        lastAutoSavedRef.current = { weightKg: null, stability: null, tsMs: 0 };
         packetizerRef.current.reset();
         setBaudMismatchWarning(false);
 
@@ -511,10 +708,11 @@ export function SerialProvider({ children }) {
         await appendDeviceLog({
           eventType: 'CONNECT',
           level: 'INFO',
-          message: `Connected via Web Serial API (${openOpts.baudRate} ${openOpts.dataBits}${openOpts.parity[0].toUpperCase()}${openOpts.stopBits}).`,
+          message: `Connected via Web Serial (${connInfo.portName}, ${openOpts.baudRate} ${openOpts.dataBits}${openOpts.parity[0].toUpperCase()}${openOpts.stopBits}). Available authorized ports: [${availableLabels.join(', ') || connInfo.portName}]`,
           deviceId: connInfo.deviceLabel,
           portName: connInfo.portName,
           transport: 'WEB_SERIAL',
+          availablePorts: availableLabels,
         });
 
         // Start continuous non-blocking ReadableStream loop
@@ -556,7 +754,6 @@ export function SerialProvider({ children }) {
             }
           }
           if (!webReadAbortRef.current) {
-            // Unexpected port drop
             setActiveConnection(null);
           }
         })();
@@ -644,11 +841,13 @@ export function SerialProvider({ children }) {
         }
       }
 
+      const portSummaryList = ports.map((p) => `${p.port} (${p.description})`);
       await appendDeviceLog({
         eventType: 'PORT_SCAN',
         level: ports.length === 0 ? 'WARN' : 'INFO',
-        message: `Windows COM port scan via Python Bridge found ${ports.length} port(s).`,
+        message: `Windows COM port scan found ${ports.length} port(s): ${portSummaryList.length ? portSummaryList.join(', ') : 'None detected'}`,
         transport: 'PYTHON_BRIDGE',
+        availablePorts: portSummaryList,
       });
       return ports;
     } catch (err) {
@@ -662,26 +861,46 @@ export function SerialProvider({ children }) {
         lastCheckedAt: new Date().toISOString(),
       });
       setErrorState(ERROR_CATALOG.PYTHON_BRIDGE_UNAVAILABLE);
+      await appendDeviceLog({
+        eventType: 'ERROR',
+        level: 'WARN',
+        message: 'Windows COM port scan failed: Python local serial bridge is unreachable.',
+        transport: 'PYTHON_BRIDGE',
+        errorCode: 'PYTHON_BRIDGE_UNAVAILABLE',
+      });
       return [];
     }
   }, [bridgeHttpUrl, serialConfig.portName, saveSerialConfig, appendDeviceLog]);
 
-  // Connect via Python Local Bridge
+  // Connect via Python Local Bridge (automatically snapshots available COM ports at click time)
   const connectPythonBridge = useCallback(
     async (explicitPortName = '') => {
       if (isSimulationMode) {
         setIsSimulationMode(false);
       }
 
-      const targetPort = explicitPortName || serialConfig.portName;
+      // Refresh port snapshot right when user initiates Connect
+      let snapshotPorts = detectedComPorts;
+      try {
+        const fresh = await listWindowsComPorts(bridgeHttpUrl);
+        if (Array.isArray(fresh?.ports)) {
+          snapshotPorts = fresh.ports;
+          setDetectedComPorts(fresh.ports);
+          setLastComScanAt(new Date().toISOString());
+        }
+      } catch {
+        // Handled below by connectBridgePort
+      }
+
+      const targetPort = explicitPortName || serialConfig.portName || snapshotPorts[0]?.port || '';
       if (!targetPort) {
         setErrorState({
           code: 'NO_PORT_SELECTED',
           title: 'Select a Windows COM Port',
           message: 'Scan Windows COM ports first and select the weighbridge port (e.g. COM3) before connecting.',
           steps: [
-            'Click Scan Available Ports to list active Windows COM ports via PySerial.',
-            'Select the port matching your indicator/adapter and click Connect Weighbridge.',
+            'Click SCAN AVAILABLE PORTS to list active Windows COM ports via PySerial.',
+            'Select the port matching your indicator/adapter and click CONNECT WEIGHBRIDGE.',
           ],
         });
         return false;
@@ -689,6 +908,8 @@ export function SerialProvider({ children }) {
 
       setIsConnecting(true);
       setErrorState(null);
+
+      const snapshotSummary = snapshotPorts.map((p) => `${p.port} (${p.description})`);
 
       try {
         await disconnectDevice({ silent: true });
@@ -703,10 +924,12 @@ export function SerialProvider({ children }) {
         };
 
         const res = await connectBridgePort(bridgeHttpUrl, payload);
+        firstRawLoggedRef.current = false;
+        lastAutoSavedRef.current = { weightKg: null, stability: null, tsMs: 0 };
         packetizerRef.current.reset();
         setBaudMismatchWarning(false);
 
-        const portMeta = detectedComPorts.find((p) => p.port === targetPort);
+        const portMeta = snapshotPorts.find((p) => p.port === targetPort);
         const connInfo = {
           transport: 'PYTHON_BRIDGE',
           portName: targetPort,
@@ -759,10 +982,11 @@ export function SerialProvider({ children }) {
         await appendDeviceLog({
           eventType: 'CONNECT',
           level: 'INFO',
-          message: `Connected to ${targetPort} via Python Bridge (${payload.baudRate} ${payload.dataBits}${payload.parity[0].toUpperCase()}${payload.stopBits}).`,
+          message: `Connected to ${targetPort} via Python Bridge (${payload.baudRate} ${payload.dataBits}${payload.parity[0].toUpperCase()}${payload.stopBits}). Available COM ports at connect: [${snapshotSummary.join(', ') || targetPort}]`,
           deviceId: connInfo.deviceLabel,
           portName: targetPort,
           transport: 'PYTHON_BRIDGE',
+          availablePorts: snapshotSummary,
         });
 
         setIsConnecting(false);
@@ -795,10 +1019,12 @@ export function SerialProvider({ children }) {
         await appendDeviceLog({
           eventType: mapped.code === 'PORT_BUSY' ? 'PORT_BUSY' : 'ERROR',
           level: 'ERROR',
-          message: mapped.message,
+          message: `${mapped.message} Available COM ports: [${snapshotSummary.join(', ') || 'None'}]`,
+          deviceId: targetPort || 'COM_PORT',
           portName: targetPort,
           transport: 'PYTHON_BRIDGE',
           errorCode: mapped.code,
+          availablePorts: snapshotSummary,
         });
         setIsConnecting(false);
         return false;
@@ -851,7 +1077,7 @@ export function SerialProvider({ children }) {
   const toggleSimulationMode = useCallback(
     async (enable) => {
       if (enable) {
-        if (activeConnection) {
+        if (activeConnRef.current) {
           await disconnectDevice({ silent: false });
         }
         setErrorState(null);
@@ -860,7 +1086,7 @@ export function SerialProvider({ children }) {
         setIsSimulationMode(false);
       }
     },
-    [activeConnection, disconnectDevice]
+    [disconnectDevice]
   );
 
   const updateSimulationReading = useCallback((weightKg, stability = 'STABLE', weightType = 'GROSS') => {
@@ -954,6 +1180,8 @@ export function SerialProvider({ children }) {
         setErrorState,
         deviceLogs,
         appendDeviceLog,
+        recordedReadings,
+        recordHardwareReading,
         isSimulationMode,
         simulationReading,
         toggleSimulationMode,

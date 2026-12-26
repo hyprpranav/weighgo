@@ -122,7 +122,7 @@ export default function TicketManagementPage() {
     if (!user || !isFirebaseConfigured) {
       setFeedback({
         type: 'error',
-        text: 'Firebase Cloud Sign-In is required to store official weighbridge tickets in Firestore.',
+        text: 'Firebase Cloud Sync is not ready yet. Configure VITE_FIREBASE_* keys and enable Anonymous Auth in Firebase Console (or sign in via Settings).',
       });
       return;
     }
@@ -550,7 +550,7 @@ export default function TicketManagementPage() {
                 <td colSpan={9} className="py-6 text-center text-[#4B5563]">
                   {user
                     ? 'No confirmed weighbridge tickets yet.'
-                    : 'Sign in on the Operator Login page to load and store cloud tickets.'}
+                    : 'Connect Firebase in .env / Vercel settings to load and store cloud tickets.'}
                 </td>
               </tr>
             ) : (
