@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+.vercel/
+.firebase/
+python-bridge/__pycache__/
+python-bridge/.venv/
+python-bridge/venv/
+*.pyc
+*.log
