@@ -317,9 +317,9 @@ export function SerialProvider({ children }) {
       telemetryRef.current = info;
 
       const macLabel = info.macAddress;
-      const devId = `HOST:${info.hostname} | IP:${info.publicIp}`.slice(0, 120);
+      const devId = `${info.deviceType}:${info.hostname} | IP:${info.publicIp}`.slice(0, 120);
       const msg = [
-        'Site opened',
+        `Site opened (${info.deviceType})`,
         `PublicIP: ${info.publicIp}`,
         `LocalIP: ${info.localIp}`,
         `MAC: ${macLabel}`,

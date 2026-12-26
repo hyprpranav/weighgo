@@ -4,7 +4,6 @@ import {
   getDocs,
   onSnapshot,
   query,
-  where,
   orderBy,
   limit,
   updateDoc,
@@ -15,92 +14,33 @@ import { db, isFirebaseConfigured } from './firebase';
 
 function ensureReady(user) {
   if (!isFirebaseConfigured || !db) {
-    throw new Error('Firebase Firestore is not configured in environment variables.');
+    throw new Error('Firebase Firestore is not configured.');
   }
   if (!user?.uid) {
     throw new Error('Firebase authentication is required to access Cloud Firestore.');
   }
 }
 
-function sortByTimestampDesc(items, field) {
-  return [...items].sort((a, b) => {
-    const ta = typeof a[field]?.toMillis === 'function' ? a[field].toMillis() : new Date(a[field] || 0).getTime();
-    const tb = typeof b[field]?.toMillis === 'function' ? b[field].toMillis() : new Date(b[field] || 0).getTime();
-    return tb - ta;
-  });
-}
-
-const missingIndexCollections = new Set();
-
-async function runUserScopedQuery(collectionName, uid, orderField, maxCount = 100) {
+async function runSharedQuery(collectionName, orderField, maxCount = 200) {
   const colRef = collection(db, collectionName);
-  if (missingIndexCollections.has(collectionName)) {
-    const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
-    const snap = await getDocs(qFallback);
-    const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    return sortByTimestampDesc(rows, orderField);
-  }
-  try {
-    const q = query(colRef, where('uid', '==', uid), orderBy(orderField, 'desc'), limit(maxCount));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch (err) {
-    if (err?.code === 'failed-precondition') {
-      missingIndexCollections.add(collectionName);
-      const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
-      const snap = await getDocs(qFallback);
-      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      return sortByTimestampDesc(rows, orderField);
-    }
-    throw err;
-  }
+  const q = query(colRef, orderBy(orderField, 'desc'), limit(maxCount));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-function subscribeUserScopedCollection(collectionName, uid, orderField, maxCount, onData, onError) {
+function subscribeSharedCollection(collectionName, uid, orderField, maxCount, onData, onError) {
   if (!isFirebaseConfigured || !db || !uid) return () => {};
   const colRef = collection(db, collectionName);
+  const q = query(colRef, orderBy(orderField, 'desc'), limit(maxCount));
 
-  let unsub = () => {};
-  let cancelled = false;
-
-  const startFallback = () => {
-    if (cancelled) return;
-    const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
-    unsub = onSnapshot(
-      qFallback,
-      (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        onData(sortByTimestampDesc(rows, orderField));
-      },
-      (err) => onError?.(err)
-    );
-  };
-
-  if (missingIndexCollections.has(collectionName)) {
-    startFallback();
-  } else {
-    const qPrimary = query(colRef, where('uid', '==', uid), orderBy(orderField, 'desc'), limit(maxCount));
-    unsub = onSnapshot(
-      qPrimary,
-      (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        onData(rows);
-      },
-      (err) => {
-        if (err?.code === 'failed-precondition') {
-          missingIndexCollections.add(collectionName);
-          startFallback();
-        } else {
-          onError?.(err);
-        }
-      }
-    );
-  }
-
-  return () => {
-    cancelled = true;
-    unsub();
-  };
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      onData(rows);
+    },
+    (err) => onError?.(err)
+  );
 }
 
 /**
@@ -135,11 +75,11 @@ export async function saveWeightReading(user, payload) {
 
 export async function fetchWeightReadings(user, maxCount = 200) {
   ensureReady(user);
-  return runUserScopedQuery('weight_readings', user.uid, 'recordedAt', maxCount);
+  return runSharedQuery('weight_readings', 'recordedAt', maxCount);
 }
 
 export function subscribeWeightReadings(user, onData, onError, maxCount = 250) {
-  return subscribeUserScopedCollection('weight_readings', user?.uid, 'recordedAt', maxCount, onData, onError);
+  return subscribeSharedCollection('weight_readings', user?.uid, 'recordedAt', maxCount, onData, onError);
 }
 
 /**
@@ -198,7 +138,7 @@ export async function voidWeighbridgeTicket(user, ticketId) {
 
 export async function fetchWeighbridgeTickets(user, maxCount = 200) {
   ensureReady(user);
-  return runUserScopedQuery('weighbridge_tickets', user.uid, 'createdAt', maxCount);
+  return runSharedQuery('weighbridge_tickets', 'createdAt', maxCount);
 }
 
 /**
@@ -224,9 +164,9 @@ export async function saveDeviceLog(user, entry) {
 
 export async function fetchDeviceLogs(user, maxCount = 250) {
   ensureReady(user);
-  return runUserScopedQuery('device_logs', user.uid, 'createdAt', maxCount);
+  return runSharedQuery('device_logs', 'createdAt', maxCount);
 }
 
 export function subscribeDeviceLogs(user, onData, onError, maxCount = 250) {
-  return subscribeUserScopedCollection('device_logs', user?.uid, 'createdAt', maxCount, onData, onError);
+  return subscribeSharedCollection('device_logs', user?.uid, 'createdAt', maxCount, onData, onError);
 }
