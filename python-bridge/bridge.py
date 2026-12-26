@@ -15,9 +15,14 @@ import atexit
 import base64
 import logging
 import os
+import platform
+import re
+import socket
+import subprocess
 import sys
 import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
@@ -125,6 +130,45 @@ def format_vid_pid(val: Optional[int]) -> Optional[str]:
     if val is None:
         return None
     return f"0x{val:04X}"
+
+
+def get_system_network_info() -> Dict[str, Any]:
+    """Collect real hostname, LAN IPv4 addresses, and hardware MAC address without inventing values."""
+    hostname = socket.gethostname()
+    local_ips: List[str] = []
+    try:
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith("127.") and ip not in local_ips:
+                local_ips.append(ip)
+    except Exception:
+        pass
+
+    mac_address = ""
+    if sys.platform.startswith("win"):
+        try:
+            out = subprocess.check_output(["getmac", "/FO", "CSV", "/NH"], text=True, timeout=2)
+            for line in out.splitlines():
+                match = re.search(r"([0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5})", line)
+                if match and "N/A" not in line:
+                    mac_address = match.group(1).replace("-", ":").upper()
+                    break
+        except Exception:
+            pass
+
+    if not mac_address:
+        node = uuid.getnode()
+        # Only report MAC if multicast/locally-administered random fallback bit is NOT set
+        if ((node >> 40) & 1) == 0:
+            mac_address = ":".join(f"{(node >> ele) & 0xFF:02X}" for ele in range(40, -1, -8))
+
+    return {
+        "hostname": hostname,
+        "localIps": local_ips,
+        "primaryLocalIp": local_ips[0] if local_ips else "",
+        "macAddress": mac_address or "Unavailable",
+        "os": f"{platform.system()} {platform.release()}",
+    }
 
 
 def serialize_port_info(port_info: Any, active_port: Optional[str], status_override: Optional[str] = None) -> Dict[str, Any]:
@@ -398,8 +442,14 @@ def get_health() -> Dict[str, Any]:
         "pythonVersion": sys.version.split()[0],
         "pyserialVersion": getattr(serial, "__version__", "unknown"),
         "platform": sys.platform,
+        "systemInfo": get_system_network_info(),
         "serialStatus": manager.status(),
     }
+
+
+@app.get("/api/system-info")
+def get_system_info() -> Dict[str, Any]:
+    return get_system_network_info()
 
 
 @app.get("/api/ports")

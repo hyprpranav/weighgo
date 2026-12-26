@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BookmarkPlus, RefreshCw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BookmarkPlus, Cloud } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSerial } from '../context/SerialContext';
-import { fetchWeightReadings } from '../services/firestoreService';
 import { formatTimestamp, formatWeight } from '../utils/weightUtils';
 
 export default function WeightHistoryPage() {
@@ -14,32 +13,12 @@ export default function WeightHistoryPage() {
     isSimulationMode,
     recordedReadings,
     recordHardwareReading,
+    cloudSyncError,
   } = useSerial();
 
-  const [cloudReadings, setCloudReadings] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [stabilityFilter, setStabilityFilter] = useState('ALL');
   const [statusMsg, setStatusMsg] = useState('');
-
-  const loadHistory = async () => {
-    if (!user || !isFirebaseConfigured) return;
-    setLoading(true);
-    setStatusMsg('');
-    try {
-      const list = await fetchWeightReadings(user, 150);
-      setCloudReadings(list);
-    } catch (err) {
-      setStatusMsg(`Cloud history note: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
 
   const handleSaveCurrentReading = async () => {
     if (isSimulationMode || !activeConnection || latestParsedReading?.status !== 'PARSED') {
@@ -47,14 +26,13 @@ export default function WeightHistoryPage() {
     }
     setStatusMsg('');
     try {
-      await recordHardwareReading({
+      const saved = await recordHardwareReading({
         weightKg: latestParsedReading.weightKg,
         rawValue: latestParsedReading.rawNumericValue,
         unit: latestParsedReading.unit,
         stability: latestParsedReading.stability,
         weightType: latestParsedReading.weightType,
         deviceId: `${activeConnection.portName} (${activeConnection.deviceLabel || 'Serial'})`.slice(0, 120),
-        portName: activeConnection.portName,
         transport: activeConnection.transport,
         protocolName: latestParsedReading.protocolName,
         rawAscii: latestParsedReading.rawAscii,
@@ -62,34 +40,18 @@ export default function WeightHistoryPage() {
         isSimulation: false,
       });
       setStatusMsg(
-        user
-          ? 'Hardware weight reading recorded locally and synced to Firestore.'
-          : 'Hardware weight reading recorded in local session log.'
+        saved
+          ? 'Hardware weight reading saved directly to Firebase Firestore.'
+          : 'Waiting for Firebase Auth before saving reading.'
       );
     } catch (err) {
       setStatusMsg(`Save error: ${err.message}`);
     }
   };
 
-  const mergedReadings = useMemo(() => {
-    // Combine local recorded readings + fetched Firestore readings without obvious duplicates
-    const combined = [...recordedReadings];
-    const seenKeys = new Set(
-      recordedReadings.map((r) => `${r.deviceId}|${r.weightKg}|${String(r.recordedAt).slice(0, 19)}`)
-    );
-    for (const c of cloudReadings) {
-      const ts = typeof c.recordedAt?.toDate === 'function' ? c.recordedAt.toDate().toISOString() : String(c.recordedAt || '');
-      const key = `${c.deviceId}|${c.weightKg}|${ts.slice(0, 19)}`;
-      if (!seenKeys.has(key)) {
-        combined.push({ ...c, syncedToCloud: true });
-      }
-    }
-    return combined;
-  }, [recordedReadings, cloudReadings]);
-
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return mergedReadings.filter((r) => {
+    return recordedReadings.filter((r) => {
       if (stabilityFilter !== 'ALL' && r.stability !== stabilityFilter) return false;
       if (!q) return true;
       return (
@@ -98,7 +60,7 @@ export default function WeightHistoryPage() {
         String(r.rawAscii || '').toLowerCase().includes(q)
       );
     });
-  }, [mergedReadings, searchTerm, stabilityFilter]);
+  }, [recordedReadings, searchTerm, stabilityFilter]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -106,34 +68,26 @@ export default function WeightHistoryPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-[#0F3D2E]">HARDWARE WEIGHT HISTORY</h1>
-            <p className="mt-1 text-sm text-[#4B5563]">
-              Captured hardware sensor readings with date, timestamp, port/device, and stability.
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#4B5563]">
+              <Cloud className="h-4 w-4 text-[#0F3D2E]" aria-hidden="true" />
+              Live synced strictly from Firebase Firestore (<code>weight_readings</code>). Nothing stored locally.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleSaveCurrentReading}
-              disabled={
-                isSimulationMode ||
-                !activeConnection ||
-                latestParsedReading?.status !== 'PARSED'
-              }
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
-            >
-              <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
-              Log Current Live Reading
-            </button>
-            <button
-              type="button"
-              onClick={loadHistory}
-              disabled={!user || loading}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Sync Cloud History
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSaveCurrentReading}
+            disabled={
+              !user ||
+              !isFirebaseConfigured ||
+              isSimulationMode ||
+              !activeConnection ||
+              latestParsedReading?.status !== 'PARSED'
+            }
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#0F3D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
+          >
+            <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+            Log Current Live Reading
+          </button>
         </div>
 
         <search className="mt-4 border-t border-[#E5E7EB] pt-4">
@@ -170,16 +124,16 @@ export default function WeightHistoryPage() {
           </form>
         </search>
 
-        {statusMsg && (
+        {(statusMsg || cloudSyncError) && (
           <div role="status" className="mt-3 rounded border border-[#D7DEDA] bg-[#F2F8F5] px-3 py-2 text-xs font-medium text-[#0F3D2E]">
-            {statusMsg}
+            {cloudSyncError || statusMsg}
           </div>
         )}
       </div>
 
       <div className="wg-table-wrapper" tabIndex={0} role="region" aria-label="Hardware Weight History Table">
         <table className="wg-table wg-responsive">
-          <caption>Recorded Hardware Weight Readings ({filtered.length})</caption>
+          <caption>Firestore Hardware Weight Readings ({filtered.length})</caption>
           <thead>
             <tr>
               <th scope="col">Date &amp; Time</th>
@@ -191,16 +145,12 @@ export default function WeightHistoryPage() {
             </tr>
           </thead>
           <tbody>
-            {loading && filtered.length === 0 ? (
+            {filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-[#4B5563]">
-                  Loading hardware readings...
-                </td>
-              </tr>
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="py-6 text-center text-[#4B5563]">
-                  No hardware weight readings recorded yet. Readings from connected ports appear here automatically.
+                  {user
+                    ? 'No hardware weight readings stored in Firestore yet.'
+                    : 'Waiting for Firebase connection...'}
                 </td>
               </tr>
             ) : (

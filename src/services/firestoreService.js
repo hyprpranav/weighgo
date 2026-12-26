@@ -2,6 +2,7 @@ import {
   collection,
   addDoc,
   getDocs,
+  onSnapshot,
   query,
   where,
   orderBy,
@@ -17,7 +18,7 @@ function ensureReady(user) {
     throw new Error('Firebase Firestore is not configured in environment variables.');
   }
   if (!user?.uid) {
-    throw new Error('Authentication required to access WEIGHGO Cloud Firestore.');
+    throw new Error('Firebase authentication is required to access Cloud Firestore.');
   }
 }
 
@@ -44,7 +45,6 @@ async function runUserScopedQuery(collectionName, uid, orderField, maxCount = 10
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (err) {
-    // Graceful fallback if composite index hasn't been deployed yet
     if (err?.code === 'failed-precondition') {
       missingIndexCollections.add(collectionName);
       const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
@@ -56,9 +56,56 @@ async function runUserScopedQuery(collectionName, uid, orderField, maxCount = 10
   }
 }
 
+function subscribeUserScopedCollection(collectionName, uid, orderField, maxCount, onData, onError) {
+  if (!isFirebaseConfigured || !db || !uid) return () => {};
+  const colRef = collection(db, collectionName);
+
+  let unsub = () => {};
+  let cancelled = false;
+
+  const startFallback = () => {
+    if (cancelled) return;
+    const qFallback = query(colRef, where('uid', '==', uid), limit(maxCount));
+    unsub = onSnapshot(
+      qFallback,
+      (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        onData(sortByTimestampDesc(rows, orderField));
+      },
+      (err) => onError?.(err)
+    );
+  };
+
+  if (missingIndexCollections.has(collectionName)) {
+    startFallback();
+  } else {
+    const qPrimary = query(colRef, where('uid', '==', uid), orderBy(orderField, 'desc'), limit(maxCount));
+    unsub = onSnapshot(
+      qPrimary,
+      (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        onData(rows);
+      },
+      (err) => {
+        if (err?.code === 'failed-precondition') {
+          missingIndexCollections.add(collectionName);
+          startFallback();
+        } else {
+          onError?.(err);
+        }
+      }
+    );
+  }
+
+  return () => {
+    cancelled = true;
+    unsub();
+  };
+}
+
 /**
- * Save a discrete confirmed/stabilized hardware reading.
- * Never call this in Simulation Mode or for every incoming raw byte.
+ * Save a discrete hardware weight reading directly to Firebase Firestore.
+ * Simulation readings are strictly rejected.
  */
 export async function saveWeightReading(user, payload) {
   ensureReady(user);
@@ -86,14 +133,17 @@ export async function saveWeightReading(user, payload) {
   return { id: ref.id, ...record, recordedAt: new Date().toISOString() };
 }
 
-export async function fetchWeightReadings(user, maxCount = 150) {
+export async function fetchWeightReadings(user, maxCount = 200) {
   ensureReady(user);
   return runUserScopedQuery('weight_readings', user.uid, 'recordedAt', maxCount);
 }
 
+export function subscribeWeightReadings(user, onData, onError, maxCount = 250) {
+  return subscribeUserScopedCollection('weight_readings', user?.uid, 'recordedAt', maxCount, onData, onError);
+}
+
 /**
- * Confirm and store a weighbridge ticket in Firestore.
- * Refuses simulation data and invalid net weights.
+ * Confirm and store a weighbridge ticket directly in Firebase Firestore.
  */
 export async function createWeighbridgeTicket(user, ticket) {
   ensureReady(user);
@@ -152,7 +202,7 @@ export async function fetchWeighbridgeTickets(user, maxCount = 200) {
 }
 
 /**
- * Save device connection / diagnostic lifecycle events (never byte-by-byte spam).
+ * Save device lifecycle, site open, IP/MAC telemetry, and port snapshot logs to Firebase Firestore.
  */
 export async function saveDeviceLog(user, entry) {
   ensureReady(user);
@@ -172,7 +222,11 @@ export async function saveDeviceLog(user, entry) {
   return { id: ref.id, ...record, createdAt: new Date().toISOString() };
 }
 
-export async function fetchDeviceLogs(user, maxCount = 150) {
+export async function fetchDeviceLogs(user, maxCount = 250) {
   ensureReady(user);
   return runUserScopedQuery('device_logs', user.uid, 'createdAt', maxCount);
+}
+
+export function subscribeDeviceLogs(user, onData, onError, maxCount = 250) {
+  return subscribeUserScopedCollection('device_logs', user?.uid, 'createdAt', maxCount, onData, onError);
 }

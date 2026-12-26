@@ -1,12 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ClipboardList, Download, FileJson, Printer, RefreshCw, Scale } from 'lucide-react';
+import { Activity, ClipboardList, Cloud, Download, FileJson, Printer, RefreshCw, Scale } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSerial } from '../context/SerialContext';
-import {
-  fetchDeviceLogs,
-  fetchWeightReadings,
-  fetchWeighbridgeTickets,
-} from '../services/firestoreService';
+import { fetchWeighbridgeTickets } from '../services/firestoreService';
 import { formatTimestamp, formatWeight } from '../utils/weightUtils';
 
 function splitDateAndTime(ts) {
@@ -14,10 +10,20 @@ function splitDateAndTime(ts) {
   const d = typeof ts?.toDate === 'function' ? ts.toDate() : new Date(ts);
   if (Number.isNaN(d.getTime())) return { date: '', time: '', iso: String(ts) };
   return {
-    date: d.toLocaleDateString('en-CA'), // YYYY-MM-DD
+    date: d.toLocaleDateString('en-CA'),
     time: d.toLocaleTimeString('en-IN', { hour12: false }),
     iso: d.toISOString(),
   };
+}
+
+function extractField(msg, label) {
+  const m = String(msg || '').match(new RegExp(`${label}:\\s*([^|]+)`));
+  return m ? m[1].trim() : '';
+}
+
+function extractAvailablePorts(msg) {
+  const m = String(msg || '').match(/AvailablePorts:\s*\[([^\]]*)\]/);
+  return m ? m[1].trim() : '';
 }
 
 function escapeCsvCell(val) {
@@ -36,29 +42,21 @@ function triggerDownload(filename, content, mimeType) {
 
 export default function ReportsPage() {
   const { user, isFirebaseConfigured } = useAuth();
-  const { displayUnit, deviceLogs, recordedReadings } = useSerial();
+  const { displayUnit, deviceLogs, recordedReadings, cloudSyncError } = useSerial();
 
   const [tickets, setTickets] = useState([]);
-  const [cloudLogs, setCloudLogs] = useState([]);
-  const [cloudReadings, setCloudReadings] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('ACTIVITIES'); // 'ACTIVITIES' | 'READINGS' | 'TICKETS'
+  const [activeTab, setActiveTab] = useState('ACTIVITIES');
   const [searchFilter, setSearchFilter] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadAllExportData = async () => {
+  const loadTickets = async () => {
     if (!user || !isFirebaseConfigured) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const [tList, lList, rList] = await Promise.all([
-        fetchWeighbridgeTickets(user, 200),
-        fetchDeviceLogs(user, 250),
-        fetchWeightReadings(user, 250),
-      ]);
+      const tList = await fetchWeighbridgeTickets(user, 200);
       setTickets(tList);
-      setCloudLogs(lList);
-      setCloudReadings(rList);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -67,35 +65,9 @@ export default function ReportsPage() {
   };
 
   useEffect(() => {
-    loadAllExportData();
+    loadTickets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
-
-  const allActivities = useMemo(() => {
-    const merged = [...deviceLogs];
-    const seen = new Set(
-      deviceLogs.map((l) => `${l.eventType}|${l.portName}|${String(l.createdAt).slice(0, 19)}`)
-    );
-    for (const c of cloudLogs) {
-      const { iso } = splitDateAndTime(c.createdAt);
-      const key = `${c.eventType}|${c.portName}|${iso.slice(0, 19)}`;
-      if (!seen.has(key)) merged.push(c);
-    }
-    return merged;
-  }, [deviceLogs, cloudLogs]);
-
-  const allReadings = useMemo(() => {
-    const merged = [...recordedReadings];
-    const seen = new Set(
-      recordedReadings.map((r) => `${r.deviceId}|${r.weightKg}|${String(r.recordedAt).slice(0, 19)}`)
-    );
-    for (const c of cloudReadings) {
-      const { iso } = splitDateAndTime(c.recordedAt);
-      const key = `${c.deviceId}|${c.weightKg}|${iso.slice(0, 19)}`;
-      if (!seen.has(key)) merged.push(c);
-    }
-    return merged;
-  }, [recordedReadings, cloudReadings]);
 
   const confirmedTickets = useMemo(() => {
     return tickets.filter((t) => t.status !== 'VOIDED');
@@ -103,25 +75,26 @@ export default function ReportsPage() {
 
   const filteredActivities = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
-    if (!q) return allActivities;
-    return allActivities.filter(
+    if (!q) return deviceLogs;
+    return deviceLogs.filter(
       (a) =>
         String(a.eventType || '').toLowerCase().includes(q) ||
         String(a.portName || '').toLowerCase().includes(q) ||
+        String(a.deviceId || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q)
     );
-  }, [allActivities, searchFilter]);
+  }, [deviceLogs, searchFilter]);
 
   const filteredReadings = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
-    if (!q) return allReadings;
-    return allReadings.filter(
+    if (!q) return recordedReadings;
+    return recordedReadings.filter(
       (r) =>
         String(r.deviceId || '').toLowerCase().includes(q) ||
         String(r.rawAscii || '').toLowerCase().includes(q) ||
         String(r.stability || '').toLowerCase().includes(q)
     );
-  }, [allReadings, searchFilter]);
+  }, [recordedReadings, searchFilter]);
 
   const filteredTickets = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
@@ -144,14 +117,18 @@ export default function ReportsPage() {
       'Level',
       'Transport',
       'ConnectedPort',
-      'AvailablePortsSnapshot',
+      'AvailablePorts',
+      'PublicIP',
+      'LocalIP',
+      'MACAddress',
+      'Host',
       'DeviceId',
       'ErrorCode',
       'Details',
     ].join(',');
+
     const rows = filteredActivities.map((a) => {
       const { date, time, iso } = splitDateAndTime(a.createdAt);
-      const avail = Array.isArray(a.availablePorts) ? a.availablePorts.join(' | ') : '';
       return [
         date,
         time,
@@ -160,7 +137,11 @@ export default function ReportsPage() {
         a.level,
         a.transport,
         a.portName || '',
-        avail,
+        extractAvailablePorts(a.message),
+        extractField(a.message, 'PublicIP'),
+        extractField(a.message, 'LocalIP'),
+        extractField(a.message, 'MAC'),
+        extractField(a.message, 'Host'),
         a.deviceId || '',
         a.errorCode || '',
         a.message || '',
@@ -168,20 +149,26 @@ export default function ReportsPage() {
         .map(escapeCsvCell)
         .join(',');
     });
+
     triggerDownload(
-      `weighgo-activities-behaviour-${new Date().toISOString().slice(0, 10)}.csv`,
+      `weighgo-firestore-activities-${new Date().toISOString().slice(0, 10)}.csv`,
       [header, ...rows].join('\n'),
       'text/csv;charset=utf-8'
     );
   };
 
   const exportActivitiesJson = () => {
-    const rows = filteredActivities.map((a) => {
-      const { date, time, iso } = splitDateAndTime(a.createdAt);
-      return { ...a, date, time, timestampIso: iso };
-    });
+    const rows = filteredActivities.map((a) => ({
+      ...splitDateAndTime(a.createdAt),
+      publicIp: extractField(a.message, 'PublicIP'),
+      localIp: extractField(a.message, 'LocalIP'),
+      macAddress: extractField(a.message, 'MAC'),
+      host: extractField(a.message, 'Host'),
+      availablePorts: extractAvailablePorts(a.message),
+      ...a,
+    }));
     triggerDownload(
-      `weighgo-activities-behaviour-${new Date().toISOString().slice(0, 10)}.json`,
+      `weighgo-firestore-activities-${new Date().toISOString().slice(0, 10)}.json`,
       JSON.stringify(rows, null, 2),
       'application/json;charset=utf-8'
     );
@@ -225,19 +212,19 @@ export default function ReportsPage() {
         .join(',');
     });
     triggerDownload(
-      `weighgo-sensor-readings-${new Date().toISOString().slice(0, 10)}.csv`,
+      `weighgo-firestore-readings-${new Date().toISOString().slice(0, 10)}.csv`,
       [header, ...rows].join('\n'),
       'text/csv;charset=utf-8'
     );
   };
 
   const exportReadingsJson = () => {
-    const rows = filteredReadings.map((r) => {
-      const { date, time, iso } = splitDateAndTime(r.recordedAt);
-      return { ...r, date, time, timestampIso: iso };
-    });
+    const rows = filteredReadings.map((r) => ({
+      ...splitDateAndTime(r.recordedAt),
+      ...r,
+    }));
     triggerDownload(
-      `weighgo-sensor-readings-${new Date().toISOString().slice(0, 10)}.json`,
+      `weighgo-firestore-readings-${new Date().toISOString().slice(0, 10)}.json`,
       JSON.stringify(rows, null, 2),
       'application/json;charset=utf-8'
     );
@@ -280,7 +267,7 @@ export default function ReportsPage() {
         .join(',');
     });
     triggerDownload(
-      `weighgo-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
+      `weighgo-firestore-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
       [header, ...rows].join('\n'),
       'text/csv;charset=utf-8'
     );
@@ -289,7 +276,7 @@ export default function ReportsPage() {
   const exportFullBundleJson = () => {
     const bundle = {
       exportedAt: new Date().toISOString(),
-      system: 'WEIGHGO – Smart Weighbridge Communication & Monitoring System',
+      source: 'Firebase Cloud Firestore (weighgo)',
       counts: {
         activities: filteredActivities.length,
         sensorReadings: filteredReadings.length,
@@ -297,6 +284,11 @@ export default function ReportsPage() {
       },
       activitiesAndBehaviour: filteredActivities.map((a) => ({
         ...splitDateAndTime(a.createdAt),
+        publicIp: extractField(a.message, 'PublicIP'),
+        localIp: extractField(a.message, 'LocalIP'),
+        macAddress: extractField(a.message, 'MAC'),
+        host: extractField(a.message, 'Host'),
+        availablePorts: extractAvailablePorts(a.message),
         ...a,
       })),
       sensorReadings: filteredReadings.map((r) => ({
@@ -309,7 +301,7 @@ export default function ReportsPage() {
       })),
     };
     triggerDownload(
-      `weighgo-full-audit-export-${new Date().toISOString().slice(0, 10)}.json`,
+      `weighgo-full-firestore-export-${new Date().toISOString().slice(0, 10)}.json`,
       JSON.stringify(bundle, null, 2),
       'application/json;charset=utf-8'
     );
@@ -321,8 +313,9 @@ export default function ReportsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-[#0F3D2E]">REPORTS &amp; DATA EXPORT</h1>
-            <p className="mt-0.5 text-xs text-[#4B5563]">
-              Export recorded site activities, port connection behaviour, sensor readings, and tickets with full date and timestamps.
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#4B5563]">
+              <Cloud className="h-3.5 w-3.5 text-[#0F3D2E]" aria-hidden="true" />
+              All exports pull directly from Firebase Firestore with Date, Timestamp, IP/MAC, Ports &amp; Sensor Readings.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -344,12 +337,12 @@ export default function ReportsPage() {
             </button>
             <button
               type="button"
-              onClick={loadAllExportData}
+              onClick={loadTickets}
               disabled={!user || loading}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D7DEDA] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F4] disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Sync Cloud
+              Refresh Tickets
             </button>
           </div>
         </div>
@@ -357,22 +350,22 @@ export default function ReportsPage() {
         <search className="mt-4 border-t border-[#E5E7EB] pt-4">
           <form onSubmit={(e) => e.preventDefault()} className="max-w-md">
             <label htmlFor="rep-filter" className="block text-xs font-semibold text-[#374151]">
-              Search Activities, Ports, Sensor Readings, or Tickets
+              Search Activities, IP/MAC, Ports, Readings, or Tickets
             </label>
             <input
               id="rep-filter"
               type="search"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Filter by COM port, event type, vehicle, or material..."
+              placeholder="Filter by IP, MAC, COM port, event, vehicle..."
               className="mt-1 block w-full min-h-[38px] rounded-md border border-[#D7DEDA] bg-white px-3 py-1.5 text-sm"
             />
           </form>
         </search>
 
-        {errorMsg && (
+        {(errorMsg || cloudSyncError) && (
           <div role="alert" className="mt-3 rounded border border-red-300 bg-red-50 p-3 text-xs text-red-900">
-            {errorMsg}
+            {cloudSyncError || errorMsg}
           </div>
         )}
       </div>
@@ -390,7 +383,7 @@ export default function ReportsPage() {
             {filteredActivities.length}
           </div>
           <p className="mt-0.5 text-xs text-[#4B5563]">
-            Site opens, scans, available ports &amp; connects
+            Site opens, IP/MAC, available ports &amp; connects
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -502,13 +495,13 @@ export default function ReportsPage() {
       {activeTab === 'ACTIVITIES' && (
         <div className="print-only-area wg-table-wrapper" tabIndex={0} role="region" aria-label="Activities Export Preview">
           <table className="wg-table wg-responsive">
-            <caption>Activities &amp; Port Behaviour ({filteredActivities.length})</caption>
+            <caption>Firestore Activities &amp; Port Behaviour ({filteredActivities.length})</caption>
             <thead>
               <tr>
                 <th scope="col">Date &amp; Time</th>
                 <th scope="col">Event</th>
                 <th scope="col">Port / Transport</th>
-                <th scope="col">Available Ports Snapshot</th>
+                <th scope="col">Available Ports</th>
                 <th scope="col">Details</th>
               </tr>
             </thead>
@@ -516,7 +509,7 @@ export default function ReportsPage() {
               {filteredActivities.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-[#4B5563]">
-                    No recorded activities yet.
+                    No Firestore activity logs recorded yet.
                   </td>
                 </tr>
               ) : (
@@ -526,9 +519,7 @@ export default function ReportsPage() {
                     <td data-label="Event" className="font-mono text-xs font-semibold">{a.eventType}</td>
                     <td data-label="Port / Transport" className="font-mono text-xs">{a.portName || a.transport}</td>
                     <td data-label="Available Ports" className="font-mono text-xs text-[#4B5563]">
-                      {Array.isArray(a.availablePorts) && a.availablePorts.length > 0
-                        ? a.availablePorts.join(', ')
-                        : '--'}
+                      {extractAvailablePorts(a.message) || '--'}
                     </td>
                     <td data-label="Details" className="text-xs text-[#374151]">{a.message}</td>
                   </tr>
@@ -542,7 +533,7 @@ export default function ReportsPage() {
       {activeTab === 'READINGS' && (
         <div className="print-only-area wg-table-wrapper" tabIndex={0} role="region" aria-label="Sensor Readings Export Preview">
           <table className="wg-table wg-responsive">
-            <caption>Recorded Sensor Readings ({filteredReadings.length})</caption>
+            <caption>Firestore Sensor Readings ({filteredReadings.length})</caption>
             <thead>
               <tr>
                 <th scope="col">Date &amp; Time</th>
@@ -556,7 +547,7 @@ export default function ReportsPage() {
               {filteredReadings.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-[#4B5563]">
-                    No hardware sensor readings captured yet.
+                    No Firestore hardware sensor readings recorded yet.
                   </td>
                 </tr>
               ) : (
@@ -580,7 +571,7 @@ export default function ReportsPage() {
       {activeTab === 'TICKETS' && (
         <div className="print-only-area wg-table-wrapper" tabIndex={0} role="region" aria-label="Confirmed Tickets Export Preview">
           <table className="wg-table wg-responsive">
-            <caption>Confirmed Weighbridge Tickets ({filteredTickets.length})</caption>
+            <caption>Firestore Confirmed Weighbridge Tickets ({filteredTickets.length})</caption>
             <thead>
               <tr>
                 <th scope="col">Ticket #</th>

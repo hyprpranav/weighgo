@@ -3,22 +3,21 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
+  Monitor,
   PlugZap,
   RefreshCw,
   Search,
   Unplug,
 } from 'lucide-react';
 import { useSerial } from '../context/SerialContext';
-import { useAuth } from '../context/AuthContext';
 import ErrorBanner from '../components/ErrorBanner';
-import { fetchDeviceLogs } from '../services/firestoreService';
 import { formatTimestamp } from '../utils/weightUtils';
 
 export default function DeviceDiagnosticsPage() {
-  const { user, isFirebaseConfigured } = useAuth();
   const {
     bridgeHttpUrl,
     bridgeHealth,
+    systemTelemetry,
     detectedComPorts,
     comScanStatus,
     scanComPorts,
@@ -27,13 +26,13 @@ export default function DeviceDiagnosticsPage() {
     activeConnection,
     errorState,
     setErrorState,
+    cloudSyncError,
     deviceLogs,
     setTransportMode,
   } = useSerial();
 
   const [probeBusyState, setProbeBusyState] = useState(false);
   const [probedPorts, setProbedPorts] = useState(null);
-  const [cloudLogs, setCloudLogs] = useState(null);
 
   const handleScan = async () => {
     setTransportMode('PYTHON_BRIDGE');
@@ -60,18 +59,7 @@ export default function DeviceDiagnosticsPage() {
     }
   };
 
-  const handleLoadCloudLogs = async () => {
-    if (!user || !isFirebaseConfigured) return;
-    try {
-      const rows = await fetchDeviceLogs(user, 150);
-      setCloudLogs(rows);
-    } catch {
-      // Ignore
-    }
-  };
-
   const displayedPorts = probedPorts || detectedComPorts;
-  const displayedLogs = cloudLogs || deviceLogs;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -80,7 +68,7 @@ export default function DeviceDiagnosticsPage() {
           <div>
             <h1 className="text-xl font-bold text-[#0F3D2E]">DEVICE DIAGNOSTICS</h1>
             <p className="mt-0.5 text-xs text-[#4B5563]">
-              Windows COM port enumeration, port-busy checks, and live connection/activity logs.
+              Windows COM port enumeration, port-busy checks, host IP/MAC status, and Firebase activity logs.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -120,6 +108,37 @@ export default function DeviceDiagnosticsPage() {
             </Link>
           </div>
         </div>
+
+        {/* Current Terminal Network Identity */}
+        {systemTelemetry && (
+          <div className="mt-4 grid gap-3 border-t border-[#E5E7EB] pt-4 text-xs sm:grid-cols-4">
+            <div className="rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <div className="flex items-center gap-1 font-semibold text-[#4B5563]">
+                <Monitor className="h-3.5 w-3.5 text-[#0F3D2E]" aria-hidden="true" />
+                System Host
+              </div>
+              <div className="mt-1 font-mono font-bold text-[#111827]">{systemTelemetry.hostname}</div>
+            </div>
+            <div className="rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <div className="font-semibold text-[#4B5563]">Public IP</div>
+              <div className="mt-1 font-mono font-bold text-[#111827]">{systemTelemetry.publicIp}</div>
+            </div>
+            <div className="rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <div className="font-semibold text-[#4B5563]">Local LAN IP</div>
+              <div className="mt-1 font-mono font-bold text-[#111827]">{systemTelemetry.localIp}</div>
+            </div>
+            <div className="rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <div className="font-semibold text-[#4B5563]">MAC Address</div>
+              <div className="mt-1 font-mono font-bold text-[#111827]">{systemTelemetry.macAddress}</div>
+            </div>
+          </div>
+        )}
+
+        {cloudSyncError && (
+          <div role="alert" className="mt-3 rounded border border-red-300 bg-red-50 p-2.5 text-xs text-red-900">
+            {cloudSyncError}
+          </div>
+        )}
       </div>
 
       <ErrorBanner error={errorState} onDismiss={() => setErrorState(null)} />
@@ -204,29 +223,18 @@ export default function DeviceDiagnosticsPage() {
         )}
       </section>
 
-      {/* Activity & Diagnostic Logs */}
+      {/* Live Firestore Activity & Diagnostic Logs */}
       <section className="wg-card p-5" aria-labelledby="device-logs-heading">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="device-logs-heading" className="text-base font-bold text-[#111827]">
-            Recorded Activity &amp; Port Behaviour Logs
+            Firebase Activity &amp; Port Behaviour Logs ({deviceLogs.length})
           </h2>
-          <div className="flex gap-2">
-            {user && (
-              <button
-                type="button"
-                onClick={handleLoadCloudLogs}
-                className="rounded border border-[#D7DEDA] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#F3F5F4]"
-              >
-                Load Cloud Logs
-              </button>
-            )}
-            <Link
-              to="/reports"
-              className="rounded border border-[#0F3D2E] bg-[#F2F8F5] px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#E6F2EC]"
-            >
-              Export All Logs
-            </Link>
-          </div>
+          <Link
+            to="/reports"
+            className="rounded border border-[#0F3D2E] bg-[#F2F8F5] px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] hover:bg-[#E6F2EC]"
+          >
+            Export All Logs
+          </Link>
         </div>
 
         <div className="wg-table-wrapper" tabIndex={0} role="region" aria-label="Device Event Logs">
@@ -240,14 +248,14 @@ export default function DeviceDiagnosticsPage() {
               </tr>
             </thead>
             <tbody>
-              {displayedLogs.length === 0 ? (
+              {deviceLogs.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-5 text-center text-xs text-[#4B5563]">
-                    No activity logs yet.
+                    No Firestore activity logs loaded yet.
                   </td>
                 </tr>
               ) : (
-                displayedLogs.slice(0, 80).map((log) => (
+                deviceLogs.slice(0, 100).map((log) => (
                   <tr key={log.id}>
                     <th scope="row" className="font-mono text-xs">
                       {formatTimestamp(log.createdAt)}
