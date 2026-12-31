@@ -20,6 +20,11 @@ import {
   voidWeighbridgeTicket,
 } from '../services/firestoreService';
 
+function toLocalDateTimeInputValue(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function TicketManagementPage() {
   const { user, isFirebaseConfigured } = useAuth();
   const {
@@ -52,8 +57,22 @@ export default function TicketManagementPage() {
     sessionTareKg !== null ? 'HARDWARE_LIVE' : 'MANUAL_ENTRY'
   );
   const [ticketTimestamp, setTicketTimestamp] = useState(() =>
-    new Date().toISOString().slice(0, 16)
+    toLocalDateTimeInputValue()
   );
+
+  useEffect(() => {
+    if (sessionGrossKg !== null && grossInput === '') {
+      setGrossInput(String(sessionGrossKg));
+      setGrossSource('HARDWARE_LIVE');
+    }
+  }, [sessionGrossKg, grossInput]);
+
+  useEffect(() => {
+    if (sessionTareKg !== null && tareInput === '') {
+      setTareInput(String(sessionTareKg));
+      setTareSource('HARDWARE_LIVE');
+    }
+  }, [sessionTareKg, tareInput]);
 
   const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(false);

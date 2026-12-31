@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -18,7 +18,6 @@ import {
   PROTOCOL_TEMPLATES,
   parseWeightPacket,
 } from '../utils/serialParser';
-import { saveWeightReading } from '../services/firestoreService';
 import { formatTimestamp, formatWeight } from '../utils/weightUtils';
 
 export default function LiveWeightMonitorPage() {
@@ -36,6 +35,7 @@ export default function LiveWeightMonitorPage() {
     clearRawLogs,
     displayUnit,
     isSimulationMode,
+    recordHardwareReading,
   } = useSerial();
 
   const [displayMode, setDisplayMode] = useState('SPLIT'); // 'ASCII' | 'HEX' | 'SPLIT'
@@ -45,6 +45,10 @@ export default function LiveWeightMonitorPage() {
   const [draftProto, setDraftProto] = useState(protocolConfig);
   const [saveStatus, setSaveStatus] = useState('');
   const [savingReading, setSavingReading] = useState(false);
+
+  useEffect(() => {
+    setDraftProto(protocolConfig);
+  }, [protocolConfig]);
 
   const pausedView = frozenSnapshot !== null;
   const visiblePackets = useMemo(() => {
@@ -102,20 +106,24 @@ export default function LiveWeightMonitorPage() {
     setSavingReading(true);
     setSaveStatus('');
     try {
-      await saveWeightReading(user, {
+      const saved = await recordHardwareReading({
         weightKg: latestParsedReading.weightKg,
         rawValue: latestParsedReading.rawNumericValue,
         unit: latestParsedReading.unit,
         stability: latestParsedReading.stability,
         weightType: latestParsedReading.weightType,
-        deviceId: activeConnection.deviceLabel || activeConnection.portName,
+        deviceId: `${activeConnection.portName} (${activeConnection.deviceLabel || 'Serial Port'})`.slice(0, 120),
         transport: activeConnection.transport,
         protocolName: latestParsedReading.protocolName,
         rawAscii: latestParsedReading.rawAscii,
         rawHex: latestParsedReading.rawHex,
         isSimulation: false,
       });
-      setSaveStatus('Stabilized hardware weight saved to Firestore weight_readings.');
+      setSaveStatus(
+        saved
+          ? 'Stabilized hardware weight saved to Firestore weight_readings.'
+          : 'Reading queued — verify Firebase connection in Settings.'
+      );
     } catch (err) {
       setSaveStatus(`Failed to save reading: ${err.message}`);
     } finally {
@@ -414,7 +422,12 @@ export default function LiveWeightMonitorPage() {
 
           <button
             type="button"
-            onClick={() => setDraftProto(DEFAULT_PROTOCOL_CONFIG)}
+            onClick={() => {
+              setDraftProto(DEFAULT_PROTOCOL_CONFIG);
+              updateProtocolConfig(DEFAULT_PROTOCOL_CONFIG);
+              setSaveStatus('Protocol reset to Unconfigured (Raw Inspection).');
+              setTimeout(() => setSaveStatus(''), 3000);
+            }}
             className="rounded border border-[#D7DEDA] bg-white px-3 py-1.5 text-xs font-semibold text-[#374151] hover:bg-[#F3F5F4]"
           >
             Reset to Unconfigured

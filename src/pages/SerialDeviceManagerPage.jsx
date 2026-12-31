@@ -30,7 +30,7 @@ export default function SerialDeviceManagerPage() {
     saveSerialConfig,
     bridgeHttpUrl,
     bridgeHealth,
-    checkBridge,
+    checkBridgeQuietlyForComPorts,
     detectedComPorts,
     comScanStatus,
     scanComPorts,
@@ -55,6 +55,8 @@ export default function SerialDeviceManagerPage() {
 
   const [localConfig, setLocalConfig] = useState(serialConfig);
   const [configSavedNotice, setConfigSavedNotice] = useState('');
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanFeedback, setScanFeedback] = useState(null);
 
   useEffect(() => {
     setLocalConfig(serialConfig);
@@ -62,11 +64,12 @@ export default function SerialDeviceManagerPage() {
 
   useEffect(() => {
     if (transportMode === 'PYTHON_BRIDGE') {
-      checkBridge();
+      scanComPorts();
     } else {
       refreshAuthorizedWebPorts();
+      checkBridgeQuietlyForComPorts();
     }
-  }, [transportMode, checkBridge, refreshAuthorizedWebPorts]);
+  }, [transportMode, scanComPorts, refreshAuthorizedWebPorts, checkBridgeQuietlyForComPorts]);
 
   const handleSaveSerialSettings = (e) => {
     e.preventDefault();
@@ -82,10 +85,40 @@ export default function SerialDeviceManagerPage() {
 
   const handleScanPorts = async () => {
     setErrorState(null);
-    if (transportMode === 'PYTHON_BRIDGE') {
-      await scanComPorts();
-    } else {
-      await refreshAuthorizedWebPorts({ logScan: true });
+    setScanFeedback(null);
+    setIsScanning(true);
+    try {
+      if (transportMode === 'PYTHON_BRIDGE') {
+        const ports = await scanComPorts();
+        if (ports.length > 0) {
+          setScanFeedback({
+            type: 'success',
+            text: `Detected ${ports.length} Windows COM port(s): ${ports.map((p) => `${p.port} (${p.description})`).join(', ')}.`,
+          });
+        }
+      } else {
+        const [webPorts, bridgePorts] = await Promise.all([
+          refreshAuthorizedWebPorts({ logScan: true }),
+          checkBridgeQuietlyForComPorts(),
+        ]);
+
+        const webMsg =
+          webPorts.length > 0
+            ? `${webPorts.length} browser-authorized Web Serial port(s) ready.`
+            : '0 browser-authorized Web Serial ports yet — click "Authorize / Select Port" (or "CONNECT WEIGHBRIDGE") to pick your device in Chrome/Edge.';
+
+        const bridgeMsg =
+          bridgePorts.length > 0
+            ? ` Local Windows Bridge also detected: ${bridgePorts.map((p) => p.port).join(', ')} (switch to Python Local Bridge tab to connect by COM name).`
+            : '';
+
+        setScanFeedback({
+          type: webPorts.length > 0 || bridgePorts.length > 0 ? 'success' : 'info',
+          text: `${webMsg}${bridgeMsg}`,
+        });
+      }
+    } finally {
+      setIsScanning(false);
     }
   };
 
@@ -150,18 +183,20 @@ export default function SerialDeviceManagerPage() {
             <button
               type="button"
               onClick={handleScanPorts}
-              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5]"
+              disabled={isScanning}
+              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:opacity-50"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
-              SCAN AVAILABLE PORTS
+              {isScanning ? 'SCANNING...' : 'SCAN AVAILABLE PORTS'}
             </button>
 
             <button
               type="button"
               onClick={handleScanPorts}
-              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB]"
+              disabled={isScanning}
+              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#D7DEDA] bg-[#F3F5F4] px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#E5E7EB] disabled:opacity-50"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <RefreshCw className={`h-4 w-4 ${isScanning ? 'animate-spin' : ''}`} aria-hidden="true" />
               REFRESH PORT LIST
             </button>
           </div>
@@ -224,6 +259,19 @@ export default function SerialDeviceManagerPage() {
         onRetry={errorState?.code === 'PORT_BUSY' ? handleRetryConnect : null}
         onDismiss={() => setErrorState(null)}
       />
+
+      {scanFeedback && (
+        <div
+          role="status"
+          className={`rounded-lg border px-4 py-3 text-xs font-semibold ${
+            scanFeedback.type === 'success'
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+              : 'border-[#D7DEDA] bg-white text-[#111827]'
+          }`}
+        >
+          {scanFeedback.text}
+        </div>
+      )}
 
       {/* 3 Clean Separate Port State Cards */}
       <section aria-label="Serial Port States" className="grid gap-4 md:grid-cols-3">

@@ -4,21 +4,22 @@
  */
 
 export const DEFAULT_BRIDGE_HTTP_URL =
-  import.meta.env.VITE_BRIDGE_HTTP_URL || 'http://localhost:8765';
+  import.meta.env?.VITE_BRIDGE_HTTP_URL || 'http://127.0.0.1:8765';
 export const DEFAULT_BRIDGE_WS_URL =
-  import.meta.env.VITE_BRIDGE_WS_URL || 'ws://localhost:8765/ws/serial';
+  import.meta.env?.VITE_BRIDGE_WS_URL || 'ws://127.0.0.1:8765/ws/serial';
 
 async function fetchJson(url, options = {}, timeoutMs = 4500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers = { ...options.headers };
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
     const res = await fetch(url, {
       ...options,
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
+      headers,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -42,7 +43,7 @@ async function fetchJson(url, options = {}, timeoutMs = 4500) {
     }
     if (!err.code) {
       const netErr = new Error(
-        'Python local serial bridge is unreachable. Ensure bridge.py is running on the Windows PC.'
+        'Python local serial bridge is unreachable. Ensure WEIGHGO-Bridge.exe or bridge.py is running on the Windows PC.'
       );
       netErr.code = 'PYTHON_BRIDGE_UNAVAILABLE';
       throw netErr;
@@ -53,9 +54,15 @@ async function fetchJson(url, options = {}, timeoutMs = 4500) {
   }
 }
 
+export function normalizeBridgeUrl(url) {
+  const trimmed = String(url || '').trim().replace(/\/$/, '');
+  if (!trimmed) return DEFAULT_BRIDGE_HTTP_URL;
+  return trimmed.replace('://localhost:', '://127.0.0.1:');
+}
+
 export function deriveWsUrlFromHttp(httpUrl) {
   try {
-    const parsed = new URL(httpUrl);
+    const parsed = new URL(normalizeBridgeUrl(httpUrl));
     const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${wsProtocol}//${parsed.host}/ws/serial`;
   } catch {
@@ -64,28 +71,43 @@ export function deriveWsUrlFromHttp(httpUrl) {
 }
 
 export async function checkBridgeHealth(httpUrl = DEFAULT_BRIDGE_HTTP_URL) {
-  return fetchJson(`${httpUrl.replace(/\/$/, '')}/api/health`);
+  return fetchJson(`${normalizeBridgeUrl(httpUrl)}/api/health`, {}, 2500);
 }
 
 export async function listWindowsComPorts(httpUrl = DEFAULT_BRIDGE_HTTP_URL) {
-  return fetchJson(`${httpUrl.replace(/\/$/, '')}/api/ports`);
+  return fetchJson(`${normalizeBridgeUrl(httpUrl)}/api/ports`);
+}
+
+export async function probeWindowsComPorts(httpUrl = DEFAULT_BRIDGE_HTTP_URL, port = null) {
+  return fetchJson(
+    `${normalizeBridgeUrl(httpUrl)}/api/ports/probe`,
+    {
+      method: 'POST',
+      body: JSON.stringify(port ? { port } : {}),
+    },
+    8000
+  );
 }
 
 export async function connectBridgePort(httpUrl, payload) {
-  return fetchJson(`${httpUrl.replace(/\/$/, '')}/api/connect`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  }, 6000);
+  return fetchJson(
+    `${normalizeBridgeUrl(httpUrl)}/api/connect`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    6000
+  );
 }
 
 export async function disconnectBridgePort(httpUrl) {
-  return fetchJson(`${httpUrl.replace(/\/$/, '')}/api/disconnect`, {
+  return fetchJson(`${normalizeBridgeUrl(httpUrl)}/api/disconnect`, {
     method: 'POST',
   });
 }
 
 export async function getBridgeStatus(httpUrl = DEFAULT_BRIDGE_HTTP_URL) {
-  return fetchJson(`${httpUrl.replace(/\/$/, '')}/api/status`);
+  return fetchJson(`${normalizeBridgeUrl(httpUrl)}/api/status`);
 }
 
 export function openBridgeWebSocket(wsUrl, { onMessage, onOpen, onClose, onError }) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Cloud, Server, Sliders } from 'lucide-react';
 import { useSerial } from '../context/SerialContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +27,14 @@ export default function SettingsPage() {
   const [opEmail, setOpEmail] = useState('');
   const [opPassword, setOpPassword] = useState('');
   const [authNotice, setAuthNotice] = useState('');
+
+  useEffect(() => {
+    setFormSerial(serialConfig);
+  }, [serialConfig]);
+
+  useEffect(() => {
+    setFormBridgeUrl(bridgeHttpUrl);
+  }, [bridgeHttpUrl]);
 
   const handleSaveDefaults = (e) => {
     e.preventDefault();
@@ -190,10 +198,18 @@ export default function SettingsPage() {
             </div>
             <p className="mt-1 text-xs text-[#4B5563]">
               Status:{' '}
-              {bridgeHealth.reachable ? (
-                <span className="font-semibold text-emerald-800">Online</span>
+              {bridgeHealth.checking ? (
+                <span className="font-semibold text-[#4B5563]">Checking...</span>
+              ) : bridgeHealth.reachable ? (
+                <span className="font-semibold text-emerald-800">
+                  Online ({bridgeHealth.info?.systemInfo?.hostname || 'Connected'})
+                </span>
+              ) : bridgeHealth.error ? (
+                <span className="font-semibold text-red-700">
+                  Offline ({bridgeHealth.error})
+                </span>
               ) : (
-                <span className="font-semibold text-[#4B5563]">Offline</span>
+                <span className="font-semibold text-[#4B5563]">Offline / Not Checked</span>
               )}
             </p>
           </div>

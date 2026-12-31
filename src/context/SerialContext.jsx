@@ -13,7 +13,9 @@ import {
   deriveWsUrlFromHttp,
   disconnectBridgePort,
   listWindowsComPorts,
+  normalizeBridgeUrl,
   openBridgeWebSocket,
+  probeWindowsComPorts,
 } from '../services/pythonBridgeClient';
 import {
   saveDeviceLog,
@@ -95,7 +97,7 @@ export function SerialProvider({ children }) {
 
   // Bridge configuration & health
   const [bridgeHttpUrl, setBridgeHttpUrl] = useState(
-    () => localStorage.getItem(PREF_STORAGE_KEYS.bridgeHttpUrl) || DEFAULT_BRIDGE_HTTP_URL
+    () => normalizeBridgeUrl(localStorage.getItem(PREF_STORAGE_KEYS.bridgeHttpUrl) || DEFAULT_BRIDGE_HTTP_URL)
   );
   const [bridgeHealth, setBridgeHealth] = useState({
     reachable: false,
@@ -506,7 +508,7 @@ export function SerialProvider({ children }) {
   }, []);
 
   const updateBridgeHttpUrl = useCallback((url) => {
-    const clean = url.trim().replace(/\/$/, '') || DEFAULT_BRIDGE_HTTP_URL;
+    const clean = normalizeBridgeUrl(url) || DEFAULT_BRIDGE_HTTP_URL;
     setBridgeHttpUrl(clean);
     localStorage.setItem(PREF_STORAGE_KEYS.bridgeHttpUrl, clean);
   }, []);
@@ -821,6 +823,67 @@ export function SerialProvider({ children }) {
       processIncomingChunk,
     ]
   );
+
+  // Quietly probe local Windows Bridge without raising offline error banner (used in Web Serial mode)
+  const checkBridgeQuietlyForComPorts = useCallback(async () => {
+    try {
+      const health = await checkBridgeHealth(bridgeHttpUrl);
+      if (!health) return [];
+      setBridgeHealth({
+        reachable: true,
+        checking: false,
+        info: health,
+        error: null,
+        lastCheckedAt: new Date().toISOString(),
+      });
+      if (health?.systemInfo) {
+        setSystemTelemetry((prev) => {
+          const updated = {
+            ...prev,
+            hostname: health.systemInfo.hostname || prev?.hostname || 'WindowsPC',
+            localIp: health.systemInfo.primaryLocalIp || prev?.localIp || 'Unavailable',
+            macAddress: health.systemInfo.macAddress || prev?.macAddress || 'Unavailable',
+            osLabel: health.systemInfo.os || prev?.osLabel || 'Windows',
+          };
+          telemetryRef.current = updated;
+          return updated;
+        });
+      }
+      const res = await listWindowsComPorts(bridgeHttpUrl);
+      const ports = Array.isArray(res?.ports) ? res.ports : [];
+      setDetectedComPorts(ports);
+      setLastComScanAt(new Date().toISOString());
+      setComScanStatus(ports.length === 0 ? 'EMPTY' : 'DONE');
+      return ports;
+    } catch {
+      return [];
+    }
+  }, [bridgeHttpUrl]);
+
+  // Probe COM port busy/driver status via Python Bridge
+  const probeComPorts = useCallback(async () => {
+    setErrorState(null);
+    try {
+      const res = await probeWindowsComPorts(bridgeHttpUrl);
+      const ports = Array.isArray(res?.ports) ? res.ports : [];
+      setDetectedComPorts(ports);
+      setLastComScanAt(new Date().toISOString());
+      setComScanStatus(ports.length === 0 ? 'EMPTY' : 'DONE');
+      return ports;
+    } catch (err) {
+      setErrorState(
+        err.code === 'PYTHON_BRIDGE_UNAVAILABLE'
+          ? ERROR_CATALOG.PYTHON_BRIDGE_UNAVAILABLE
+          : {
+              code: err.code || 'PROBE_ERROR',
+              title: 'COM Port Probe Failed',
+              message: err.message,
+              steps: ERROR_CATALOG.NO_COM_PORT_DETECTED.steps,
+            }
+      );
+      return null;
+    }
+  }, [bridgeHttpUrl]);
 
   // Check Python Bridge Health & refresh Windows Host/IP/MAC telemetry
   const checkBridge = useCallback(async () => {
@@ -1191,6 +1254,8 @@ export function SerialProvider({ children }) {
         updateBridgeHttpUrl,
         bridgeHealth,
         checkBridge,
+        checkBridgeQuietlyForComPorts,
+        probeComPorts,
         systemTelemetry,
         detectedComPorts,
         comScanStatus,

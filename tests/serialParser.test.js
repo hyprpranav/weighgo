@@ -9,6 +9,7 @@ import {
 } from '../src/utils/serialParser.js';
 import { calculateNetWeight, formatWeight } from '../src/utils/weightUtils.js';
 import { ERROR_CATALOG, mapWebSerialError } from '../src/utils/errorMessages.js';
+import { normalizeBridgeUrl, deriveWsUrlFromHttp } from '../src/services/pythonBridgeClient.js';
 
 test('SerialPacketizer handles partial packets and multiple CRLF packets in one chunk', () => {
   const packetizer = new SerialPacketizer(DELIMITER_MODES.CRLF);
@@ -142,4 +143,10 @@ test('mapWebSerialError classifies busy port and exact required diagnostic strin
     ERROR_CATALOG.NO_COM_PORT_DETECTED.message,
     'No serial communication ports detected. Check the cable, USB adapter and Windows Device Manager.'
   );
+});
+
+test('normalizeBridgeUrl and deriveWsUrlFromHttp convert localhost to IPv4 127.0.0.1 cleanly', () => {
+  assert.equal(normalizeBridgeUrl('http://localhost:8765/'), 'http://127.0.0.1:8765');
+  assert.equal(deriveWsUrlFromHttp('http://localhost:8765'), 'ws://127.0.0.1:8765/ws/serial');
+  assert.equal(deriveWsUrlFromHttp('https://127.0.0.1:8765'), 'wss://127.0.0.1:8765/ws/serial');
 });

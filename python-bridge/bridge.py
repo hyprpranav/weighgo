@@ -449,9 +449,31 @@ default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:4173",
+    "http://127.0.0.1:4173",
     "https://weighgo.vercel.app",
 ]
 extra_origins = [o.strip() for o in os.getenv("WEIGHGO_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+
+@app.middleware("http")
+async def add_private_network_access_header(request, call_next):
+    # Required by Chrome/Edge Private Network Access when https://weighgo.vercel.app calls http://127.0.0.1:8765
+    if request.method == "OPTIONS" and request.headers.get("access-control-request-private-network") == "true":
+        origin = request.headers.get("origin", "*")
+        return Response(
+            status_code=204,
+            headers={
+                "Access-Control-Allow-Origin": origin,
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "Access-Control-Allow-Headers": request.headers.get("access-control-request-headers", "*"),
+                "Access-Control-Allow-Private-Network": "true",
+                "Vary": "Origin",
+            },
+        )
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

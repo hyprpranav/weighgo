@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -15,8 +15,9 @@ import { formatTimestamp } from '../utils/weightUtils';
 
 export default function DeviceDiagnosticsPage() {
   const {
-    bridgeHttpUrl,
     bridgeHealth,
+    checkBridgeQuietlyForComPorts,
+    probeComPorts,
     systemTelemetry,
     detectedComPorts,
     comScanStatus,
@@ -32,34 +33,26 @@ export default function DeviceDiagnosticsPage() {
   } = useSerial();
 
   const [probeBusyState, setProbeBusyState] = useState(false);
-  const [probedPorts, setProbedPorts] = useState(null);
+
+  useEffect(() => {
+    checkBridgeQuietlyForComPorts();
+  }, [checkBridgeQuietlyForComPorts]);
 
   const handleScan = async () => {
     setTransportMode('PYTHON_BRIDGE');
-    setProbedPorts(null);
     await scanComPorts();
   };
 
   const handleProbeAvailability = async () => {
     setProbeBusyState(true);
     try {
-      const res = await fetch(`${bridgeHttpUrl.replace(/\/$/, '')}/api/ports/probe`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setProbedPorts(data.ports || []);
-      }
-    } catch {
-      await scanComPorts();
+      await probeComPorts();
     } finally {
       setProbeBusyState(false);
     }
   };
 
-  const displayedPorts = probedPorts || detectedComPorts;
+  const displayedPorts = detectedComPorts;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -83,7 +76,7 @@ export default function DeviceDiagnosticsPage() {
             <button
               type="button"
               onClick={handleProbeAvailability}
-              disabled={!bridgeHealth.reachable || probeBusyState}
+              disabled={probeBusyState}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[#0F3D2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] hover:bg-[#F2F8F5] disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
